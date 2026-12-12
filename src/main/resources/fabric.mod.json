@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "humanpvp",
+	"version": "${version}",
+	"name": "Human PvP - Crystal & Totem",
+	"description": "Human-looking crystal PvP techniques, auto totem and defensive assists with randomized delays. Open the click GUI with the ] key. Works on any server (client side only).",
+	"authors": [
+		"idcminecraftaifight"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.idcmcpvp.humanpvp.HumanPvPClient"
+		]
+	},
+	"mixins": [
+		"humanpvp.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

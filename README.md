@@ -1,4 +1,4 @@
-# Human PvP — Crystal & Totem (Fabric 1.21.1)
+# Human PvP — Crystal & Totem (Fabric 26.3)
 
 A **client-side only** Minecraft Fabric mod that plays crystal PvP and totem
 handling *like a human*: every click, slot switch, camera turn and swing is
@@ -61,18 +61,25 @@ GUI is open.
 
 ## Building
 
-Requirements: **JDK 21**.
+Requirements: **JDK 25** (Minecraft 26.3).
 
 ```bash
 ./gradlew build        # Windows: gradlew.bat build
 ```
 
-The jar lands in `build/libs/humanpvp-1.0.0.jar`.
+The jar lands in `build/libs/humanpvp-1.0.0+26.3.jar`.
+
+Offline / no-Maven environments can use the bundled TeaVM-wasm javac
+pipeline instead (stubs in `build26/stubs` encode the 26.3 API surface):
+
+```bash
+node tools/compile.mjs     # -> build26/classes (+ mixin annotation patch)
+```
 
 ## Installing
 
-1. Install [Fabric Loader](https://fabricmc.net/use/) for Minecraft **1.21.1**.
-2. Drop `fabric-api` and `humanpvp-1.0.0.jar` into your `mods` folder.
+1. Install [Fabric Loader](https://fabricmc.net/use/) ≥ 0.20.1 for Minecraft **26.3**.
+2. Drop `fabric-api` (0.169.0+26.3) and `humanpvp-1.0.0+26.3.jar` into your `mods` folder.
 3. Launch the game, join a world/server, press **`]`**.
 
 ## Config

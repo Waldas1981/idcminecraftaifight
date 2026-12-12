@@ -1,8 +1,8 @@
 package com.idcmcpvp.humanpvp.event;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Items;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -70,8 +70,8 @@ public final class CombatEvents {
 		return has != null && has;
 	}
 
-	public static void tick(MinecraftClient mc) {
-		if (mc.player == null || mc.world == null) {
+	public static void tick(Minecraft mc) {
+		if (mc.player == null || mc.level == null) {
 			lastAttackNanos = damageNanos = selfPopNanos = 0;
 			lastHealth = -1;
 			prevSelfTotem = false;
@@ -91,7 +91,7 @@ public final class CombatEvents {
 		lastHealth = hp;
 
 		// own totem pop / re-equip
-		boolean hasTotem = mc.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING);
+		boolean hasTotem = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
 		if (prevSelfTotem && !hasTotem) {
 			selfPopNanos = now;
 		}
@@ -101,12 +101,12 @@ public final class CombatEvents {
 		prevSelfTotem = hasTotem;
 
 		// nearby players offhand totem state
-		for (PlayerEntity p : mc.world.getPlayers()) {
+		for (Player p : mc.level.players()) {
 			if (p == mc.player || p.isSpectator()) continue;
 			double d = p.distanceTo(mc.player);
 			if (d > 24) continue;
 			UUID id = p.getUuid();
-			boolean has = p.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING);
+			boolean has = p.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
 			Boolean prev = targetHasTotem.get(id);
 			if (prev != null) {
 				if (prev && !has) targetPopTime.put(id, now);
@@ -120,7 +120,7 @@ public final class CombatEvents {
 			Iterator<Map.Entry<UUID, Boolean>> it = targetHasTotem.entrySet().iterator();
 			while (it.hasNext()) {
 				UUID id = it.next().getKey();
-				PlayerEntity p = mc.world.getPlayerByUuid(id);
+				Player p = mc.level.getPlayerByUUID(id);
 				if (p == null || p.distanceTo(mc.player) > 40) {
 					it.remove();
 					targetPopTime.remove(id);

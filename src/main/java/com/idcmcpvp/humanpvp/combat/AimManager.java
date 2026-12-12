@@ -3,16 +3,16 @@ package com.idcmcpvp.humanpvp.combat;
 import com.idcmcpvp.humanpvp.HumanPvPClient;
 import com.idcmcpvp.humanpvp.config.Config;
 import com.idcmcpvp.humanpvp.util.Human;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Humanised camera control: turns towards a point over several ticks with
  * easing + random mouse jitter, and can slowly unwind back to a saved angle.
  */
 public final class AimManager {
-	private Vec3d point;
+	private Vec3 point;
 	private boolean restore;
 	private float restoreYaw, restorePitch;
 	private long doneAt;      // earliest tick count where we may finish
@@ -25,7 +25,7 @@ public final class AimManager {
 	}
 
 	/** Start looking at a world point over a randomised number of ticks. */
-	public void lookAt(MinecraftClient mc, Vec3d target) {
+	public void lookAt(Minecraft mc, Vec3 target) {
 		point = target;
 		restore = false;
 		ticks = 0;
@@ -52,14 +52,14 @@ public final class AimManager {
 		restore = false;
 	}
 
-	public void tick(MinecraftClient mc) {
+	public void tick(Minecraft mc) {
 		if (!active || mc.player == null) {
 			active = false;
 			return;
 		}
 
-		float curYaw = mc.player.getYaw();
-		float curPitch = mc.player.getPitch();
+		float curYaw = mc.player.getYRot();
+		float curPitch = mc.player.getXRot();
 		float desYaw = curYaw;
 		float desPitch = curPitch;
 
@@ -67,7 +67,7 @@ public final class AimManager {
 			desYaw = restoreYaw;
 			desPitch = restorePitch;
 		} else if (point != null) {
-			Vec3d eye = mc.player.getEyePos();
+			Vec3 eye = mc.player.getEyePosition();
 			double dx = point.x - eye.x;
 			double dy = point.y - eye.y;
 			double dz = point.z - eye.z;
@@ -76,21 +76,21 @@ public final class AimManager {
 			desPitch = (float) Math.toDegrees(Math.atan2(-dy, horiz));
 		}
 
-		float dy = MathHelper.wrapDegrees(desYaw - curYaw);
+		float dy = Mth.wrapDegrees(desYaw - curYaw);
 		float dp = desPitch - curPitch;
 
 		float jitterY = (float) Human.rand(-0.45, 0.45);
 		float jitterP = (float) Human.rand(-0.35, 0.35);
 
-		float stepY = MathHelper.clamp(dy * smoothness, -30f, 30f) + jitterY;
-		float stepP = MathHelper.clamp(dp * smoothness, -26f, 26f) + jitterP;
+		float stepY = Mth.clamp(dy * smoothness, -30f, 30f) + jitterY;
+		float stepP = Mth.clamp(dp * smoothness, -26f, 26f) + jitterP;
 
-		mc.player.setYaw(curYaw + stepY);
-		mc.player.setPitch(MathHelper.clamp(curPitch + stepP, -90f, 90f));
+		mc.player.setYRot(curYaw + stepY);
+		mc.player.setXRot(Mth.clamp(curPitch + stepP, -90f, 90f));
 		ticks++;
 
-		boolean converged = Math.abs(MathHelper.wrapDegrees(desYaw - mc.player.getYaw())) < 2.2f
-				&& Math.abs(desPitch - mc.player.getPitch()) < 2.2f;
+		boolean converged = Math.abs(Mth.wrapDegrees(desYaw - mc.player.getYRot())) < 2.2f
+				&& Math.abs(desPitch - mc.player.getXRot()) < 2.2f;
 		if (converged && ticks >= doneAt) {
 			active = false;
 			point = null;

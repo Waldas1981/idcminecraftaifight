@@ -5,7 +5,7 @@ import com.idcmcpvp.humanpvp.modules.AdvancedModules;
 import com.idcmcpvp.humanpvp.modules.CrystalModules;
 import com.idcmcpvp.humanpvp.modules.DefensiveModules;
 import com.idcmcpvp.humanpvp.modules.UtilityModules;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,14 +56,14 @@ public final class ModuleManager {
 		if (m.enabled == enabled) return;
 		m.enabled = enabled;
 		HumanPvPClient.config.modules.put(m.id, enabled);
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) {
 			if (enabled) m.onEnable(mc);
 			else m.onDisable(mc);
 		}
 	}
 
-	public void tick(MinecraftClient mc) {
+	public void tick(Minecraft mc) {
 		for (Module m : modules) {
 			if (m.enabled) {
 				try {

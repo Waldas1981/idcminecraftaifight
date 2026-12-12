@@ -2,21 +2,21 @@ package com.idcmcpvp.humanpvp.combat;
 
 import com.idcmcpvp.humanpvp.HumanPvPClient;
 import com.idcmcpvp.humanpvp.util.Human;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.FireBlock;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BaseFireBlock;
 
 /** Hotbar slot switching + block/entity interaction primitives. */
 public final class Placer {
@@ -30,34 +30,34 @@ public final class Placer {
 	}
 
 	/** Index of the first hotbar slot (36..44) holding the item, or -1. */
-	public static int findHotbar(MinecraftClient mc, Item item) {
+	public static int findHotbar(Minecraft mc, Item item) {
 		if (mc.player == null) return -1;
-		net.minecraft.screen.PlayerScreenHandler h = mc.player.playerScreenHandler;
+		net.minecraft.world.inventory.InventoryMenu h = mc.player.inventoryMenu;
 		for (int i = 36; i <= 44; i++) {
 			Slot s = h.getSlot(i);
-			if (s.getStack().isOf(item)) return i;
+			if (s.getItem().is(item)) return i;
 		}
 		return -1;
 	}
 
 	/** Any slot 9..44 (main inventory or hotbar) holding the item, or -1. */
-	public static int findInventory(MinecraftClient mc, Item item) {
+	public static int findInventory(Minecraft mc, Item item) {
 		if (mc.player == null) return -1;
-		net.minecraft.screen.PlayerScreenHandler h = mc.player.playerScreenHandler;
+		net.minecraft.world.inventory.InventoryMenu h = mc.player.inventoryMenu;
 		for (int i = 9; i <= 44; i++) {
 			Slot s = h.getSlot(i);
-			if (s.getStack().isOf(item)) return i;
+			if (s.getItem().is(item)) return i;
 		}
 		return -1;
 	}
 
-	public static int countInventory(MinecraftClient mc, Item item) {
+	public static int countInventory(Minecraft mc, Item item) {
 		if (mc.player == null) return 0;
-		net.minecraft.screen.PlayerScreenHandler h = mc.player.playerScreenHandler;
+		net.minecraft.world.inventory.InventoryMenu h = mc.player.inventoryMenu;
 		int n = 0;
 		for (int i = 9; i <= 44; i++) {
-			ItemStack st = h.getSlot(i).getStack();
-			if (st.isOf(item)) n += st.getCount();
+			ItemStack st = h.getSlot(i).getItem();
+			if (st.is(item)) n += st.getCount();
 		}
 		return n;
 	}
@@ -66,13 +66,13 @@ public final class Placer {
 	 * Make sure the given handler slot index (36..44) is selected.
 	 * Switches with a randomised human delay. Returns true when selected.
 	 */
-	public boolean ensureSelected(MinecraftClient mc, int slot) {
+	public boolean ensureSelected(Minecraft mc, int slot) {
 		if (mc.player == null || slot < 36 || slot > 44) return false;
-		if (mc.player.getInventory().selectedSlot == slot - 36 && Human.ready(switchReadyAt)) {
+		if (mc.player.getInventory().getSelectedSlot() == slot - 36 && Human.ready(switchReadyAt)) {
 			return true;
 		}
 		if (Human.past(switchReadyAt)) {
-			mc.player.getInventory().selectedSlot = slot - 36;
+			mc.player.getInventory().setSelectedSlot(slot - 36);
 			switchReadyAt = Human.deadline(
 					HumanPvPClient.config.switchMin,
 					HumanPvPClient.config.switchMax);
@@ -81,39 +81,39 @@ public final class Placer {
 	}
 
 	/** Perform a slot click in our own inventory (works with no screen open). */
-	public static void click(MinecraftClient mc, int slotIndex, int button) {
-		if (mc.player == null || mc.interactionManager == null) return;
-		mc.interactionManager.clickSlot(
-				mc.player.playerScreenHandler.syncId,
+	public static void click(Minecraft mc, int slotIndex, int button) {
+		if (mc.player == null || mc.gameMode == null) return;
+		mc.gameMode.handleContainerInput(
+				mc.player.inventoryMenu.containerId,
 				slotIndex,
 				button,
-				SlotActionType.PICKUP,
+				ContainerInput.PICKUP,
 				mc.player);
 	}
 
 	/** Place the currently held block against a face of {@code against}. */
-	public static boolean placeBlock(MinecraftClient mc, BlockPos against, Direction face, Vec3d aimAt) {
-		if (mc.player == null || mc.interactionManager == null) return false;
-		Vec3d hit = aimAt != null ? aimAt : new Vec3d(
-				against.getX() + 0.5 + face.getOffsetX() * 0.5,
-				against.getY() + 0.5 + face.getOffsetY() * 0.5,
-				against.getZ() + 0.5 + face.getOffsetZ() * 0.5);
+	public static boolean placeBlock(Minecraft mc, BlockPos against, Direction face, Vec3 aimAt) {
+		if (mc.player == null || mc.gameMode == null) return false;
+		Vec3 hit = aimAt != null ? aimAt : new Vec3(
+				against.getX() + 0.5 + face.getStepX() * 0.5,
+				against.getY() + 0.5 + face.getStepY() * 0.5,
+				against.getZ() + 0.5 + face.getStepZ() * 0.5);
 		BlockHitResult result = new BlockHitResult(hit, face, against, false);
-		ActionResult res = mc.interactionManager.interactBlock(mc.player, Hand.MAIN_HAND, result);
-		mc.player.swingHand(Hand.MAIN_HAND);
-		return res.isAccepted();
+		InteractionResult res = mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, result);
+		mc.player.swing(InteractionHand.MAIN_HAND);
+		return res.consumesAction();
 	}
 
-	public static void useItem(MinecraftClient mc, Hand hand) {
-		if (mc.player == null || mc.interactionManager == null) return;
-		mc.interactionManager.interactItem(mc.player, hand);
-		mc.player.swingHand(hand);
+	public static void useItem(Minecraft mc, InteractionHand hand) {
+		if (mc.player == null || mc.gameMode == null) return;
+		mc.gameMode.useItem(mc.player, hand);
+		mc.player.swing(hand);
 	}
 
-	public static void attack(MinecraftClient mc, net.minecraft.entity.Entity entity) {
-		if (mc.player == null || mc.interactionManager == null) return;
-		mc.interactionManager.attackEntity(mc.player, entity);
-		mc.player.swingHand(Hand.MAIN_HAND);
+	public static void attack(Minecraft mc, net.minecraft.world.entity.Entity entity) {
+		if (mc.player == null || mc.gameMode == null) return;
+		mc.gameMode.attack(mc.player, entity);
+		mc.player.swing(InteractionHand.MAIN_HAND);
 	}
 
 	/**
@@ -121,19 +121,19 @@ public final class Placer {
 	 * first non-solid block above the first solid block under their feet that
 	 * does not intersect the target's hitbox.
 	 */
-	public static BlockPos supportUnder(MinecraftClient mc, net.minecraft.entity.Entity target) {
-		BlockPos feet = BlockPos.ofFloored(target.getX(), target.getY() - 0.02, target.getZ());
+	public static BlockPos supportUnder(Minecraft mc, net.minecraft.world.entity.Entity target) {
+		BlockPos feet = BlockPos.containing(target.getX(), target.getY() - 0.02, target.getZ());
 		for (int i = 0; i < 5; i++) {
 			BlockPos solid = feet.down(i);
-			BlockState st = mc.world.getBlockState(solid);
+			BlockState st = mc.level.getBlockState(solid);
 			if (!st.isAir() && st.getFluidState().isEmpty()) {
 				BlockPos place = solid.up();
-				BlockState ps = mc.world.getBlockState(place);
-				if (!ps.isAir() || ps.getBlock() instanceof FireBlock) {
+				BlockState ps = mc.level.getBlockState(place);
+				if (!ps.isAir() || ps.getBlock() instanceof BaseFireBlock) {
 					// try to replace fire, otherwise blocked
-					if (!(ps.getBlock() instanceof FireBlock)) return null;
+					if (!(ps.getBlock() instanceof BaseFireBlock)) return null;
 				}
-				if (new net.minecraft.util.math.Box(place)
+				if (new net.minecraft.world.phys.AABB(place)
 						.intersects(com.idcmcpvp.humanpvp.util.TargetUtils.hitbox(target))) {
 					return null; // target still clipping the spot, wait
 				}
@@ -144,12 +144,12 @@ public final class Placer {
 	}
 
 	/** Horizontal neighbour of {@code base} that has solid support and air on top. */
-	public static BlockPos adjacentSupported(MinecraftClient mc, BlockPos base) {
+	public static BlockPos adjacentSupported(Minecraft mc, BlockPos base) {
 		Direction[] dirs = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
 		for (Direction d : dirs) {
-			BlockPos p = base.offset(d);
-			BlockState above = mc.world.getBlockState(p);
-			BlockState below = mc.world.getBlockState(p.down());
+			BlockPos p = base.relative(d);
+			BlockState above = mc.level.getBlockState(p);
+			BlockState below = mc.level.getBlockState(p.down());
 			if (above.isAir() && !below.isAir() && below.getFluidState().isEmpty()) {
 				return p;
 			}
@@ -163,12 +163,12 @@ public final class Placer {
 	}
 
 	/** True when we can safely detonate near ourselves (totem ready). */
-	public static boolean safeToDetonate(MinecraftClient mc, Vec3d blast) {
+	public static boolean safeToDetonate(Minecraft mc, Vec3 blast) {
 		if (mc.player == null) return true;
-		double d = mc.player.getEyePos().distanceTo(blast);
+		double d = mc.player.getEyePosition().distanceTo(blast);
 		if (d > 3.6) return true;
-		return mc.player.getOffHandStack().isOf(net.minecraft.item.Items.TOTEM_OF_UNDYING)
-				|| mc.player.getMainHandStack().isOf(net.minecraft.item.Items.TOTEM_OF_UNDYING);
+		return mc.player.getOffhandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)
+				|| mc.player.getMainHandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING);
 	}
 
 	public static boolean isSolidSupport(BlockState st) {

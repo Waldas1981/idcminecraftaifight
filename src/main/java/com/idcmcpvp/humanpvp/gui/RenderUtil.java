@@ -1,12 +1,12 @@
 package com.idcmcpvp.humanpvp.gui;
 
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class RenderUtil {
 	private RenderUtil() {}
 
 	/** Rounded rectangle built from strips (no shader needed). */
-	public static void roundedRect(DrawContext ctx, int x, int y, int w, int h, int r, int color) {
+	public static void roundedRect(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int r, int color) {
 		if (w <= 0 || h <= 0) return;
 		r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
 		if (r == 0) {
@@ -25,7 +25,7 @@ public final class RenderUtil {
 	}
 
 	/** Small filled circle (for toggle knobs). */
-	public static void circle(DrawContext ctx, int cx, int cy, int radius, int color) {
+	public static void circle(GuiGraphicsExtractor ctx, int cx, int cy, int radius, int color) {
 		for (int i = -radius; i <= radius; i++) {
 			double dx = Math.max(0, Math.sqrt((double) radius * radius - (double) i * i));
 			int half = (int) Math.ceil(dx);
@@ -39,5 +39,16 @@ public final class RenderUtil {
 
 	public static boolean inside(double mx, double my, int x, int y, int w, int h) {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
+	}
+
+	/** Trim a string so it fits maxWidth pixels (Font has no trimToWidth in 26.3). */
+	public static String elide(net.minecraft.client.gui.Font font, String str, int maxWidth) {
+		if (font.width(str) <= maxWidth) return str;
+		StringBuilder sb = new StringBuilder();
+		for (char c : str.toCharArray()) {
+			if (font.width(sb.toString() + c + "...") > maxWidth) break;
+			sb.append(c);
+		}
+		return sb + "...";
 	}
 }

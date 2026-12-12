@@ -4,7 +4,7 @@ import com.idcmcpvp.humanpvp.HumanPvPClient;
 import com.idcmcpvp.humanpvp.module.Category;
 import com.idcmcpvp.humanpvp.module.Module;
 import com.idcmcpvp.humanpvp.module.ModuleManager;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 
 /** Advanced technique toggles + helpers used by the engines. */
 public final class AdvancedModules {
@@ -42,7 +42,7 @@ public final class AdvancedModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
+		public void onTick(Minecraft mc) {
 			// flags are polled by the engines
 		}
 	}

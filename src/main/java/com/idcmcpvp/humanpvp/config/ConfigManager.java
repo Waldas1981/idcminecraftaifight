@@ -23,7 +23,7 @@ public final class ConfigManager {
 				}
 			}
 		} catch (Exception e) {
-			System.err.println("[HumanPvP] Failed to load config: " + e.getMessage());
+			System.err.println("[HumanPvP] Failed to load config: " + e.toString());
 		}
 		return new Config();
 	}
@@ -33,7 +33,7 @@ public final class ConfigManager {
 			Files.createDirectories(FILE.getParent());
 			Files.writeString(FILE, GSON.toJson(cfg));
 		} catch (Exception e) {
-			System.err.println("[HumanPvP] Failed to save config: " + e.getMessage());
+			System.err.println("[HumanPvP] Failed to save config: " + e.toString());
 		}
 	}
 }

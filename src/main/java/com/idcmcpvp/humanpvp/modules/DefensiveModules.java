@@ -1,5 +1,8 @@
 package com.idcmcpvp.humanpvp.modules;
 
+import net.minecraft.client.KeyMapping;
+import net.minecraft.world.item.ItemStack;
+
 import com.idcmcpvp.humanpvp.HumanPvPClient;
 import com.idcmcpvp.humanpvp.combat.Defense;
 import com.idcmcpvp.humanpvp.combat.Placer;
@@ -8,15 +11,15 @@ import com.idcmcpvp.humanpvp.module.Category;
 import com.idcmcpvp.humanpvp.module.Module;
 import com.idcmcpvp.humanpvp.module.ModuleManager;
 import com.idcmcpvp.humanpvp.util.Human;
-import net.minecraft.block.FireBlock;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.decoration.EndCrystalEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Items;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public final class DefensiveModules {
 	private DefensiveModules() {}
@@ -42,10 +45,10 @@ public final class DefensiveModules {
 	private static long wTapAttackSeen;
 
 	/** Shared sprint-reset logic used by W-Tapping and Totem Tapping. */
-	private static void wTapTick(MinecraftClient mc, boolean requireTotem) {
+	private static void wTapTick(Minecraft mc, boolean requireTotem) {
 		if (requireTotem
-				&& !mc.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING)
-				&& !mc.player.getMainHandStack().isOf(Items.TOTEM_OF_UNDYING)) {
+				&& !mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)
+				&& !mc.player.getMainHandItem().is(Items.TOTEM_OF_UNDYING)) {
 			return;
 		}
 		long now = System.nanoTime();
@@ -64,8 +67,8 @@ public final class DefensiveModules {
 
 		if (wTapPhase == 1) {
 			// let go of W for a moment, drop sprint
-			if (mc.options.forwardKey.isPressed()) {
-				mc.options.forwardKey.setPressed(false);
+			if (mc.options.keyUp.isDown()) {
+				KeyMapping.set(mc.options.keyUp.getDefaultKey(), false);
 				releasedByUs = true;
 			} else {
 				releasedByUs = false;
@@ -75,7 +78,7 @@ public final class DefensiveModules {
 			wTapNext = now + Human.rand(55, 120) * 1_000_000L;
 		} else if (wTapPhase == 2) {
 			if (releasedByUs) {
-				mc.options.forwardKey.setPressed(true);
+				KeyMapping.set(mc.options.keyUp.getDefaultKey(), true);
 				releasedByUs = false;
 			}
 			mc.player.setSprinting(true);
@@ -97,12 +100,12 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
+		public void onTick(Minecraft mc) {
 			wTapTick(mc, false);
 		}
 
 		@Override
-		public void onDisable(MinecraftClient mc) {
+		public void onDisable(Minecraft mc) {
 			wTapReset();
 		}
 	}
@@ -115,12 +118,12 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
+		public void onTick(Minecraft mc) {
 			wTapTick(mc, true);
 		}
 
 		@Override
-		public void onDisable(MinecraftClient mc) {
+		public void onDisable(Minecraft mc) {
 			wTapReset();
 		}
 	}
@@ -139,8 +142,8 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
-			if (mc.currentScreen != null) return;
+		public void onTick(Minecraft mc) {
+			if (mc.gui.screen() != null) return;
 			long now = System.nanoTime();
 			int hurt = mc.player.hurtTime;
 			boolean freshHit = hurt > lastHurtTime || (lastHurtTime == 0 && hurt >= 8);
@@ -156,12 +159,12 @@ public final class DefensiveModules {
 			if (jumpAt != 0 && Human.past(jumpAt)) {
 				jumpAt = 0;
 				jumpCooldown = now + Human.rand(500, 1100) * 1_000_000L;
-				mc.player.jump();
+				mc.player.jumpFromGround();
 			}
 		}
 
 		@Override
-		public void onDisable(MinecraftClient mc) {
+		public void onDisable(Minecraft mc) {
 			jumpAt = 0;
 			lastHurtTime = 0;
 		}
@@ -186,29 +189,29 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
+		public void onTick(Minecraft mc) {
 			long now = System.nanoTime();
 			switch (pfState) {
 				case IDLE -> {
 					if (!Human.ready(pfCooldown)) return;
 					if (HumanPvPClient.crystal.busy() || HumanPvPClient.inv.busy()) return;
 					boolean hit = CombatEvents.recentlyDamaged(450_000_000L) || mc.player.hurtTime >= 6;
-					if (!hit || mc.currentScreen != null) return;
-					if (mc.player.getItemCooldownManager().isCoolingDown(Items.ENDER_PEARL)) return;
+					if (!hit || mc.gui.screen() != null) return;
+					if (mc.player.getCooldowns().isOnCooldown(new ItemStack(Items.ENDER_PEARL))) return;
 					int slot = Placer.findHotbar(mc, Items.ENDER_PEARL);
 					if (slot < 0) return;
 					pfSlot = slot;
-					pfOrigSlot = mc.player.getInventory().selectedSlot + 36;
+					pfOrigSlot = mc.player.getInventory().getSelectedSlot() + 36;
 					pfState = PF.SWITCH;
 					pfDeadline = now + Human.rand(40, 120) * 1_000_000L;
 				}
 				case SWITCH -> {
-					if (mc.currentScreen != null) { pfAbort(mc); return; }
+					if (mc.gui.screen() != null) { pfAbort(mc); return; }
 					if (!Human.past(pfDeadline)) return;
 					if (pfPlacer.ensureSelected(mc, pfSlot)) {
 						// look at the ground right in front of our feet
-						float yaw = (float) Math.toRadians(mc.player.getYaw());
-						Vec3d point = new Vec3d(
+						float yaw = (float) Math.toRadians(mc.player.getYRot());
+						Vec3 point = new Vec3(
 								mc.player.getX() - Math.sin(yaw) * 0.4,
 								mc.player.getY() - 1.4,
 								mc.player.getZ() + Math.cos(yaw) * 0.4);
@@ -217,9 +220,9 @@ public final class DefensiveModules {
 					}
 				}
 				case AIM -> {
-					if (mc.currentScreen != null) { pfAbort(mc); return; }
+					if (mc.gui.screen() != null) { pfAbort(mc); return; }
 					if (HumanPvPClient.utilAim.isActive()) return;
-					Placer.useItem(mc, Hand.MAIN_HAND);
+					Placer.useItem(mc, InteractionHand.MAIN_HAND);
 					pfState = PF.BACK;
 					pfDeadline = now + Human.rand(180, 380) * 1_000_000L;
 				}
@@ -230,18 +233,17 @@ public final class DefensiveModules {
 						pfState = PF.IDLE;
 					}
 				}
-				case IDLE -> {}
 			}
 		}
 
-		private void pfAbort(MinecraftClient mc) {
+		private void pfAbort(Minecraft mc) {
 			if (pfOrigSlot >= 0) pfPlacer.ensureSelected(mc, pfOrigSlot);
 			pfState = PF.IDLE;
 			pfCooldown = System.nanoTime() + 2_000_000_000L;
 		}
 
 		@Override
-		public void onDisable(MinecraftClient mc) {
+		public void onDisable(Minecraft mc) {
 			if (pfState != PF.IDLE && pfOrigSlot >= 0) pfPlacer.ensureSelected(mc, pfOrigSlot);
 			pfState = PF.IDLE;
 		}
@@ -260,21 +262,21 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
-			if (mc.currentScreen != null) return;
+		public void onTick(Minecraft mc) {
+			if (mc.gui.screen() != null) return;
 			long now = System.nanoTime();
 
 			boolean threat = false;
-			Box box = new Box(
+			AABB box = new AABB(
 					mc.player.getX() - 3.5, mc.player.getY() - 3.0, mc.player.getZ() - 3.5,
 					mc.player.getX() + 3.5, mc.player.getY() + 4.0, mc.player.getZ() + 3.5);
-			threat = !mc.world.getEntitiesByClass(EndCrystalEntity.class, box, e -> true).isEmpty();
+			threat = !mc.level.getEntitiesOfClass(EndCrystal.class, box, e -> true).isEmpty();
 
-			boolean offhandShield = mc.player.getOffHandStack().isOf(Items.SHIELD);
-			boolean mainShield = mc.player.getMainHandStack().isOf(Items.SHIELD);
+			boolean offhandShield = mc.player.getOffhandItem().is(Items.SHIELD);
+			boolean mainShield = mc.player.getMainHandItem().is(Items.SHIELD);
 
 			if (threat && (offhandShield || mainShield) && !shielding) {
-				Hand hand = offhandShield ? Hand.OFF_HAND : Hand.MAIN_HAND;
+				InteractionHand hand = offhandShield ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
 				if (!mc.player.isUsingItem()) {
 					Placer.useItem(mc, hand);
 					shielding = true;
@@ -283,7 +285,7 @@ public final class DefensiveModules {
 			}
 
 			if (shielding) {
-				boolean stillThreat = !mc.world.getEntitiesByClass(EndCrystalEntity.class, box, e -> true).isEmpty();
+				boolean stillThreat = !mc.level.getEntitiesOfClass(EndCrystal.class, box, e -> true).isEmpty();
 				if (stillThreat) {
 					shieldReleaseAt = 0;
 				} else if (shieldReleaseAt == 0) {
@@ -297,7 +299,7 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onDisable(MinecraftClient mc) {
+		public void onDisable(Minecraft mc) {
 			shielding = false;
 			shieldReleaseAt = 0;
 			if (mc.player != null && mc.player.isUsingItem()) mc.player.stopUsingItem();
@@ -319,19 +321,19 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
+		public void onTick(Minecraft mc) {
 			long now = System.nanoTime();
 			if (mc.player.isOnFire()) {
 				// stay in it - that's the point
 				if (firePhase != 0) {
-					mc.options.forwardKey.setPressed(false);
+					KeyMapping.set(mc.options.keyUp.getDefaultKey(), false);
 					firePhase = 0;
 				}
 				return;
 			}
-			if (mc.currentScreen != null) {
+			if (mc.gui.screen() != null) {
 				if (firePhase != 0) {
-					mc.options.forwardKey.setPressed(false);
+					KeyMapping.set(mc.options.keyUp.getDefaultKey(), false);
 					firePhase = 0;
 				}
 				return;
@@ -339,7 +341,7 @@ public final class DefensiveModules {
 
 			if (firePhase == 2) {
 				if (now > fireWalkUntil) {
-					mc.options.forwardKey.setPressed(false);
+					KeyMapping.set(mc.options.keyUp.getDefaultKey(), false);
 					firePhase = 0;
 					fireDeadline = now + Human.rand(600, 1300) * 1_000_000L;
 				}
@@ -348,7 +350,7 @@ public final class DefensiveModules {
 			if (firePhase == 1) {
 				if (HumanPvPClient.utilAim.isActive()) return;
 				// camera settled - now walk in
-				mc.options.forwardKey.setPressed(true);
+				KeyMapping.set(mc.options.keyUp.getDefaultKey(), true);
 				mc.player.setSprinting(false);
 				firePhase = 2;
 				fireWalkUntil = now + Human.rand(1600, 3000) * 1_000_000L;
@@ -361,13 +363,13 @@ public final class DefensiveModules {
 
 			// nearest fire within 7 blocks
 			BlockPos fire = null;
-			BlockPos origin = mc.player.getBlockPos();
+			BlockPos origin = mc.player.blockPosition();
 			double bd = 49;
 			for (int x = -7; x <= 7; x++) {
 				for (int y = -3; y <= 3; y++) {
 					for (int z = -7; z <= 7; z++) {
-						BlockPos p = origin.add(x, y, z);
-						if (!(mc.world.getBlockState(p).getBlock() instanceof FireBlock)) continue;
+						BlockPos p = origin.offset(x, y, z);
+						if (!(mc.level.getBlockState(p).getBlock() instanceof BaseFireBlock)) continue;
 						double d = x * x + y * y + z * z;
 						if (d < bd) {
 							bd = d;
@@ -381,15 +383,15 @@ public final class DefensiveModules {
 				return;
 			}
 			if (HumanPvPClient.utilAim.isActive()) return;
-			Vec3d fp = new Vec3d(fire.getX() + 0.5, fire.getY() + 0.2, fire.getZ() + 0.5);
+			Vec3 fp = new Vec3(fire.getX() + 0.5, fire.getY() + 0.2, fire.getZ() + 0.5);
 			HumanPvPClient.utilAim.lookAt(mc, fp);
 			firePhase = 1;
 		}
 
 		@Override
-		public void onDisable(MinecraftClient mc) {
+		public void onDisable(Minecraft mc) {
 			firePhase = 0;
-			if (mc.options != null) mc.options.forwardKey.setPressed(false);
+			if (mc.options != null) KeyMapping.set(mc.options.keyUp.getDefaultKey(), false);
 		}
 	}
 
@@ -408,16 +410,16 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
-			if (mc.currentScreen != null) return;
+		public void onTick(Minecraft mc) {
+			if (mc.gui.screen() != null) return;
 			if (HumanPvPClient.crystal.busy() || HumanPvPClient.inv.busy()) return;
 			long now = System.nanoTime();
 
 			if (ffPending) {
 				if (HumanPvPClient.utilAim.isActive()) return;
 				BlockPos below = ffFire.down();
-				Placer.placeBlock(mc, below, net.minecraft.util.math.Direction.UP,
-						new Vec3d(below.getX() + 0.5, below.getY() + 1.0, below.getZ() + 0.5));
+				Placer.placeBlock(mc, below, net.minecraft.core.Direction.UP,
+						new Vec3(below.getX() + 0.5, below.getY() + 1.0, below.getZ() + 0.5));
 				ffPending = false;
 				ffFire = null;
 				ffNext = now + Human.rand(
@@ -429,16 +431,16 @@ public final class DefensiveModules {
 			if (!Human.ready(ffNext)) return;
 			if (HumanPvPClient.utilAim.isActive()) return;
 
-			PlayerEntity target = com.idcmcpvp.humanpvp.util.TargetUtils.find(mc, 8);
+			Player target = com.idcmcpvp.humanpvp.util.TargetUtils.find(mc, 8);
 			if (target == null) return;
 
 			BlockPos fire = null;
-			BlockPos origin = target.getBlockPos();
+			BlockPos origin = target.blockPosition();
 			for (int x = -4; x <= 4 && fire == null; x++) {
 				for (int y = -2; y <= 3 && fire == null; y++) {
 					for (int z = -4; z <= 4 && fire == null; z++) {
-						BlockPos p = origin.add(x, y, z);
-						if (mc.world.getBlockState(p).getBlock() instanceof FireBlock) fire = p;
+						BlockPos p = origin.offset(x, y, z);
+						if (mc.level.getBlockState(p).getBlock() instanceof BaseFireBlock) fire = p;
 					}
 				}
 			}
@@ -453,18 +455,18 @@ public final class DefensiveModules {
 			}
 			if (!ffPlacer.ensureSelected(mc, slot)) return;
 			BlockPos below = fire.down();
-			if (!Placer.isSolidSupport(mc.world.getBlockState(below))) {
+			if (!Placer.isSolidSupport(mc.level.getBlockState(below))) {
 				ffNext = now + Human.rand(500, 1000) * 1_000_000L;
 				return;
 			}
 			ffPending = true;
 			ffFire = fire;
 			HumanPvPClient.utilAim.lookAt(mc,
-					new Vec3d(below.getX() + 0.5, below.getY() + 1.0, below.getZ() + 0.5));
+					new Vec3(below.getX() + 0.5, below.getY() + 1.0, below.getZ() + 0.5));
 		}
 
 		@Override
-		public void onDisable(MinecraftClient mc) {
+		public void onDisable(Minecraft mc) {
 			ffPending = false;
 			ffFire = null;
 		}
@@ -480,7 +482,7 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
+		public void onTick(Minecraft mc) {
 			Defense.tick(mc, Defense.Cover.TOP);
 		}
 	}
@@ -493,7 +495,7 @@ public final class DefensiveModules {
 		}
 
 		@Override
-		public void onTick(MinecraftClient mc) {
+		public void onTick(Minecraft mc) {
 			Defense.tick(mc, Defense.Cover.SIDES);
 		}
 	}

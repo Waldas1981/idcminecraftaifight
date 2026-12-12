@@ -17,3 +17,9 @@ bin/
 # OS
 .DS_Store
 Thumbs.db
+
+# sandbox build pipeline (stub classes + compiled output)
+build26/
+tools/node_modules/
+tools/dist/*
+!tools/dist/javac-direct.mjs

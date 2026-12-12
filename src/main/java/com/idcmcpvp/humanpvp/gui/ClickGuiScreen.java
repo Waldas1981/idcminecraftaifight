@@ -4,11 +4,13 @@ import com.idcmcpvp.humanpvp.HumanPvPClient;
 import com.idcmcpvp.humanpvp.config.ConfigManager;
 import com.idcmcpvp.humanpvp.module.Category;
 import com.idcmcpvp.humanpvp.module.Module;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -53,11 +55,11 @@ public class ClickGuiScreen extends Screen {
 	private List<Slider> sliders = new ArrayList<>();
 
 	public ClickGuiScreen() {
-		super(Text.literal("Human PvP"));
+		super(Component.literal("Human PvP"));
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
@@ -83,18 +85,13 @@ public class ClickGuiScreen extends Screen {
 
 	// ------------------------------------------------------------- render
 
-	/** Entry points: the GUI loop may call either, funnel into one draw. */
+	/** Single render entry point for 26.3 (extraction pipeline). */
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
 		drawScreen(ctx, mouseX, mouseY, delta);
 	}
 
-	@Override
-	public void renderWithTooltip(DrawContext ctx, int mouseX, int mouseY, float delta) {
-		drawScreen(ctx, mouseX, mouseY, delta);
-	}
-
-	private void drawScreen(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	private void drawScreen(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
 		float t = progress();
 		int alpha = (int) (210 * t);
 
@@ -109,8 +106,8 @@ public class ClickGuiScreen extends Screen {
 		// sidebar
 		int sbX = 16, sbW = 112;
 		RenderUtil.roundedRect(ctx, sbX, py, sbW, ph, 10, RenderUtil.withAlpha(0x101018, alpha + 30));
-		ctx.drawTextWithShadow(textRenderer, "HumanPvP", sbX + 12, py + 12, ACCENT);
-		ctx.drawTextWithShadow(textRenderer, "crystal pvp", sbX + 12, py + 23, SUB);
+		ctx.text(font, "HumanPvP", sbX + 12, py + 12, ACCENT);
+		ctx.text(font, "crystal pvp", sbX + 12, py + 23, SUB);
 
 		int bx = sbX + 8;
 		int bw = sbW - 16;
@@ -126,13 +123,13 @@ public class ClickGuiScreen extends Screen {
 				RenderUtil.roundedRect(ctx, bx, by, 3, 24, 2, PURPLE);
 			}
 			String label = s == Sec.CRYSTAL ? "Crystal" : s.name().charAt(0) + s.name().substring(1).toLowerCase();
-			ctx.drawTextWithShadow(textRenderer, label, bx + 10, by + 8, sel ? 0xFFFFFF : SUB);
+			ctx.text(font, label, bx + 10, by + 8, sel ? 0xFFFFFF : SUB);
 			secButtons.add(new SecButton(s, bx, by, bw, 24));
 			by += 28;
 		}
 
 		// footer hint inside sidebar
-		ctx.drawTextWithShadow(textRenderer, "] to close", bx, py + ph - 16, 0x6E6E78);
+		ctx.text(font, "] to close", bx, py + ph - 16, 0x6E6E78);
 
 		// content panel
 		int cx = sbX + sbW + 14;
@@ -146,7 +143,7 @@ public class ClickGuiScreen extends Screen {
 			case UTILITY -> "Utility";
 			case SETTINGS -> "Settings";
 		};
-		ctx.drawTextWithShadow(textRenderer, title, cx + 16, py + 14, TEXT);
+		ctx.text(font, title, cx + 16, py + 14, TEXT);
 
 		if (section == Sec.SETTINGS) {
 			renderSettings(ctx, mouseX, mouseY, cx, py, cw, ph);
@@ -155,7 +152,7 @@ public class ClickGuiScreen extends Screen {
 		}
 	}
 
-	private void renderModules(DrawContext ctx, int mouseX, int mouseY,
+	private void renderModules(GuiGraphicsExtractor ctx, int mouseX, int mouseY,
 							   int cx, int py, int cw, int ph, String title) {
 		Category cat = switch (section) {
 			case CRYSTAL -> Category.CRYSTAL;
@@ -168,8 +165,8 @@ public class ClickGuiScreen extends Screen {
 		int on = 0;
 		for (Module m : mods) if (m.enabled) on++;
 		String count = on + "/" + mods.size() + " on";
-		ctx.drawTextWithShadow(textRenderer, count,
-				cx + cw - 14 - textRenderer.getWidth(count), py + 14, on > 0 ? ON_COLOR : SUB);
+		ctx.text(font, count,
+				cx + cw - 14 - font.width(count), py + 14, on > 0 ? ON_COLOR : SUB);
 
 		int areaTop = py + 40;
 		int areaH = ph - 56;
@@ -188,9 +185,9 @@ public class ClickGuiScreen extends Screen {
 				RenderUtil.roundedRect(ctx, cx + 10, ry, cw - 20, 34, 7, bg);
 
 				int nameCol = m.enabled ? 0xC8FFE0 : TEXT;
-				ctx.drawTextWithShadow(textRenderer, m.name, cx + 20, ry + 6, nameCol);
-				String desc = textRenderer.trimToWidth(m.desc, cw - 60);
-				ctx.drawTextWithShadow(textRenderer, desc, cx + 20, ry + 19, SUB);
+				ctx.text(font, m.name, cx + 20, ry + 6, nameCol);
+				String desc = RenderUtil.elide(font, m.desc, cw - 60);
+				ctx.text(font, desc, cx + 20, ry + 19, SUB);
 
 				// toggle pill
 				int pw = 30, phh = 14;
@@ -213,9 +210,9 @@ public class ClickGuiScreen extends Screen {
 		}
 	}
 
-	private void renderSettings(DrawContext ctx, int mouseX, int mouseY,
+	private void renderSettings(GuiGraphicsExtractor ctx, int mouseX, int mouseY,
 								int cx, int py, int cw, int ph) {
-		ctx.drawTextWithShadow(textRenderer,
+		ctx.text(font,
 				"every delay is randomised between min and max - just like a human",
 				cx + 16, py + 26, SUB);
 
@@ -231,7 +228,7 @@ public class ClickGuiScreen extends Screen {
 		int ry = areaTop - scroll;
 		for (Slider s : sliders) {
 			if (ry + step > areaTop - step && ry < areaTop + areaH) {
-				s.render(ctx, textRenderer, cx + 14, ry, cw - 28);
+				s.render(ctx, font, cx + 14, ry, cw - 28);
 			}
 			ry += step;
 		}
@@ -247,7 +244,10 @@ public class ClickGuiScreen extends Screen {
 	// ------------------------------------------------------------ input
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		double mouseX = event.x();
+		double mouseY = event.y();
+		int button = event.button();
 		if (button == 0) {
 			for (SecButton sb : secButtons) {
 				if (RenderUtil.inside(mouseX, mouseY, sb.x, sb.y, sb.w, sb.h)) {
@@ -276,49 +276,50 @@ public class ClickGuiScreen extends Screen {
 				}
 			}
 		}
-		return super.mouseClicked(mouseX, mouseY, button);
+		return super.mouseClicked(event, doubleClick);
 	}
 
 	@Override
-	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+	public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
 		if (activeSlider != null) {
-			activeSlider.apply(mouseX);
+			activeSlider.apply(event.x());
 			return true;
 		}
-		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+		return super.mouseDragged(event, deltaX, deltaY);
 	}
 
 	@Override
-	public boolean mouseReleased(double mouseX, double mouseY, int button) {
+	public boolean mouseReleased(MouseButtonEvent event) {
 		activeSlider = null;
-		return super.mouseReleased(mouseX, mouseY, button);
+		return super.mouseReleased(event);
 	}
 
 	@Override
-	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		scroll -= (int) (verticalAmount * 14);
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		scroll -= (int) (scrollY * 14);
 		return true;
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(KeyEvent event) {
+		int keyCode = event.key();
 		if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_RIGHT_BRACKET) {
-			close();
+			onClose();
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 
 	@Override
-	public void close() {
+	public void onClose() {
 		ConfigManager.save(HumanPvPClient.config);
-		super.close();
+		super.onClose();
 	}
 
 	private void clickSound() {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) {
-			mc.player.playSound(SoundEvents.UI_BUTTON_CLICK, 0.35f, 1.5f);
+			mc.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.35f, 1.5f);
 		}
 	}
 
@@ -361,14 +362,14 @@ public class ClickGuiScreen extends Screen {
 
 		int x, y, w;
 
-		void render(DrawContext ctx, net.minecraft.client.font.TextRenderer tr, int x, int y, int w) {
+		void render(GuiGraphicsExtractor ctx, net.minecraft.client.gui.Font tr, int x, int y, int w) {
 			this.x = x;
 			this.y = y;
 			this.w = w;
 			int v = getter.getAsInt();
-			ctx.drawTextWithShadow(tr, label, x, y, SUB);
+			ctx.text(tr, label, x, y, SUB);
 			String val = v + " " + unit;
-			ctx.drawTextWithShadow(tr, val, x + w - tr.getWidth(val), y, TEXT);
+			ctx.text(tr, val, x + w - tr.width(val), y, TEXT);
 
 			int trackY = y + 14;
 			RenderUtil.roundedRect(ctx, x, trackY, w, 4, 2, 0x2E2E3A);

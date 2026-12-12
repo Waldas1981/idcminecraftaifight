@@ -1,6 +1,6 @@
 package com.idcmcpvp.humanpvp.module;
 
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 
 public abstract class Module {
 	public final String id;
@@ -17,9 +17,9 @@ public abstract class Module {
 	}
 
 	/** Called every client tick while the module is enabled. */
-	public void onTick(MinecraftClient mc) {}
+	public void onTick(Minecraft mc) {}
 
-	public void onEnable(MinecraftClient mc) {}
+	public void onEnable(Minecraft mc) {}
 
-	public void onDisable(MinecraftClient mc) {}
+	public void onDisable(Minecraft mc) {}
 }

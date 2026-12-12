@@ -7,16 +7,16 @@ import com.idcmcpvp.humanpvp.modules.AdvancedModules;
 import com.idcmcpvp.humanpvp.modules.CrystalModules;
 import com.idcmcpvp.humanpvp.util.Human;
 import com.idcmcpvp.humanpvp.util.TargetUtils;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.decoration.EndCrystalEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.List;
@@ -50,7 +50,7 @@ public final class CrystalEngine {
 
 	private Stage stage = Stage.IDLE;
 	private Kind kind;
-	private PlayerEntity target;
+	private Player target;
 	private long waitDeadline;
 	private long nextReadyAttack;
 	private long nextReadyContinuous;
@@ -65,7 +65,7 @@ public final class CrystalEngine {
 	private BlockPos anchorCell; // cell holding the respawn anchor (may differ from placePos)
 	private BlockPos against;
 	private Direction face;
-	private EndCrystalEntity crystal;
+	private EndCrystal crystal;
 	private int origSlot = -1;
 	private float savedYaw, savedPitch;
 	private boolean aiming;
@@ -95,8 +95,8 @@ public final class CrystalEngine {
 
 	// ------------------------------------------------------------------ tick
 
-	public void tick(MinecraftClient mc) {
-		if (mc.player == null || mc.world == null || mc.interactionManager == null) {
+	public void tick(Minecraft mc) {
+		if (mc.player == null || mc.level == null || mc.gameMode == null) {
 			reset();
 			return;
 		}
@@ -108,7 +108,7 @@ public final class CrystalEngine {
 		}
 
 		// abort conditions
-		if (mc.currentScreen != null
+		if (mc.gui.screen() != null
 				|| !mc.player.isAlive()
 				|| target == null
 				|| !target.isAlive()
@@ -288,11 +288,11 @@ public final class CrystalEngine {
 			case DET_AIM -> {
 				if (aim.isActive()) return;
 				// must not be holding glowstone or it just charges again
-				if (mc.player.getMainHandStack().isOf(Items.GLOWSTONE)) {
+				if (mc.player.getMainHandItem().is(Items.GLOWSTONE)) {
 					stage = Stage.DET_SELECT;
 					return;
 				}
-				Vec3d blast = new Vec3d(
+				Vec3 blast = new Vec3(
 						anchorCell.getX() + 0.5, anchorCell.getY() + 0.5, anchorCell.getZ() + 0.5);
 				if (!Placer.safeToDetonate(mc, blast)) {
 					status = "waiting (no totem)";
@@ -374,7 +374,7 @@ public final class CrystalEngine {
 					return;
 				}
 				if (aim.isActive()) return;
-				Vec3d blast = crystal.getPos().add(0, 0.5, 0);
+				Vec3 blast = crystal.position().add(0, 0.5, 0);
 				if (!Placer.safeToDetonate(mc, blast)) {
 					status = "holding (no totem)";
 					if (++unsafeTicks > 70) {
@@ -459,9 +459,9 @@ public final class CrystalEngine {
 
 	// ------------------------------------------------------------- starting
 
-	private void maybeStart(MinecraftClient mc) {
-		if (mc.currentScreen != null) return;
-		PlayerEntity t = TargetUtils.find(mc, HumanPvPClient.config.crystalRange);
+	private void maybeStart(Minecraft mc) {
+		if (mc.gui.screen() != null) return;
+		Player t = TargetUtils.find(mc, HumanPvPClient.config.crystalRange);
 		if (t == null) return;
 		if (mc.player.getHealth() + mc.player.getAbsorptionAmount() < 4) return;
 
@@ -503,7 +503,7 @@ public final class CrystalEngine {
 		return r == null || now >= r;
 	}
 
-	private void start(MinecraftClient mc, Kind k, PlayerEntity t) {
+	private void start(Minecraft mc, Kind k, Player t) {
 		kind = k;
 		target = t;
 		blocksPlaced = 0;
@@ -517,9 +517,9 @@ public final class CrystalEngine {
 		unsafeTicks = 0;
 		placeFails = 0;
 		routineStart = System.nanoTime();
-		savedYaw = mc.player.getYaw();
-		savedPitch = mc.player.getPitch();
-		origSlot = mc.player.getInventory().selectedSlot + 36;
+		savedYaw = mc.player.getYRot();
+		savedPitch = mc.player.getXRot();
+		origSlot = mc.player.getInventory().getSelectedSlot() + 36;
 
 		boolean fast = AdvancedModules.enabled("air_placing");
 		switch (k) {
@@ -559,7 +559,7 @@ public final class CrystalEngine {
 				|| (kind == Kind.TH3BES && stage == Stage.ANCHOR_FINISH);
 	}
 
-	private Item blockItem(MinecraftClient mc) {
+	private Item blockItem(Minecraft mc) {
 		return usesAnchor() ? Items.RESPAWN_ANCHOR : Items.OBSIDIAN;
 	}
 
@@ -577,7 +577,7 @@ public final class CrystalEngine {
 		};
 	}
 
-	private BlockPos computePlacePos(MinecraftClient mc) {
+	private BlockPos computePlacePos(Minecraft mc) {
 		return switch (strategy()) {
 			case UNDER -> Placer.supportUnder(mc, target);
 			case FACE -> facePos(mc);
@@ -586,63 +586,63 @@ public final class CrystalEngine {
 	}
 
 	/** Upper hitbox first, else a supported cell beside them, else under them. */
-	private BlockPos facePos(MinecraftClient mc) {
-		BlockPos head = BlockPos.ofFloored(target.getX(), target.getY() + 1.35, target.getZ());
-		if (mc.world.getBlockState(head).isAir()
-				&& !new Box(head).intersects(TargetUtils.hitbox(target))) {
+	private BlockPos facePos(Minecraft mc) {
+		BlockPos head = BlockPos.containing(target.getX(), target.getY() + 1.35, target.getZ());
+		if (mc.level.getBlockState(head).isAir()
+				&& !new AABB(head).intersects(TargetUtils.hitbox(target))) {
 			BlockPos sup = head.down();
-			if (Placer.isSolidSupport(mc.world.getBlockState(sup))) return head;
+			if (Placer.isSolidSupport(mc.level.getBlockState(sup))) return head;
 			// horizontal support for the head cell?
 			BlockPos h = horizontalSupported(mc, head, true);
 			if (h != null) return head;
 		}
-		BlockPos feet = BlockPos.ofFloored(target.getX(), target.getY() + 0.01, target.getZ());
+		BlockPos feet = BlockPos.containing(target.getX(), target.getY() + 0.01, target.getZ());
 		BlockPos beside = horizontalSupported(mc, feet, true);
-		if (beside != null && !new Box(beside).intersects(TargetUtils.hitbox(target))) return beside;
+		if (beside != null && !new AABB(beside).intersects(TargetUtils.hitbox(target))) return beside;
 		return Placer.supportUnder(mc, target);
 	}
 
 	/** Obsidian near the edge of the ledge, on our side. */
-	private BlockPos ledgePos(MinecraftClient mc) {
-		BlockPos feet = BlockPos.ofFloored(target.getX(), target.getY() + 0.01, target.getZ());
+	private BlockPos ledgePos(Minecraft mc) {
+		BlockPos feet = BlockPos.containing(target.getX(), target.getY() + 0.01, target.getZ());
 		BlockPos beside = horizontalSupported(mc, feet, true);
-		if (beside != null && !new Box(beside).intersects(TargetUtils.hitbox(target))) return beside;
+		if (beside != null && !new AABB(beside).intersects(TargetUtils.hitbox(target))) return beside;
 		return Placer.supportUnder(mc, target);
 	}
 
 	/** Supported air cell beside {@code base}, preferring the direction toward us. */
-	private BlockPos horizontalSupported(MinecraftClient mc, BlockPos base, boolean towardMe) {
+	private BlockPos horizontalSupported(Minecraft mc, BlockPos base, boolean towardMe) {
 		Direction[] order = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
 		if (towardMe && mc.player != null) {
-			Direction me = dirBetween(base, mc.player.getBlockPos());
+			Direction me = dirBetween(base, mc.player.blockPosition());
 			if (me != null) {
 				order = new Direction[]{me, opposite(me), order[0], order[1]};
 			}
 		}
 		for (Direction d : order) {
-			BlockPos p = base.offset(d);
-			if (mc.world.getBlockState(p).isAir()
-					&& Placer.isSolidSupport(mc.world.getBlockState(p.down()))) {
+			BlockPos p = base.relative(d);
+			if (mc.level.getBlockState(p).isAir()
+					&& Placer.isSolidSupport(mc.level.getBlockState(p.down()))) {
 				return p;
 			}
 		}
 		return null;
 	}
 
-	private void resolveAgainst(MinecraftClient mc) {
+	private void resolveAgainst(Minecraft mc) {
 		against = null;
 		face = null;
 		if (placePos == null) return;
 		BlockPos below = placePos.down();
-		if (Placer.isSolidSupport(mc.world.getBlockState(below))) {
+		if (Placer.isSolidSupport(mc.level.getBlockState(below))) {
 			against = below;
 			face = Direction.UP;
 			return;
 		}
 		Direction[] dirs = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
 		for (Direction d : dirs) {
-			BlockPos nb = placePos.offset(d.getOpposite());
-			if (Placer.isSolidSupport(mc.world.getBlockState(nb))) {
+			BlockPos nb = placePos.relative(d.getOpposite());
+			if (Placer.isSolidSupport(mc.level.getBlockState(nb))) {
 				against = nb;
 				face = d; // face of nb pointing at placePos
 				return;
@@ -671,23 +671,23 @@ public final class CrystalEngine {
 		};
 	}
 
-	private static Vec3d faceCenter(BlockPos p, Direction f) {
-		return new Vec3d(
-				p.getX() + 0.5 + f.getOffsetX() * 0.5,
-				p.getY() + 0.5 + f.getOffsetY() * 0.5,
-				p.getZ() + 0.5 + f.getOffsetZ() * 0.5);
+	private static Vec3 faceCenter(BlockPos p, Direction f) {
+		return new Vec3(
+				p.getX() + 0.5 + f.getStepX() * 0.5,
+				p.getY() + 0.5 + f.getStepY() * 0.5,
+				p.getZ() + 0.5 + f.getStepZ() * 0.5);
 	}
 
-	private EndCrystalEntity findCrystal(MinecraftClient mc, BlockPos on) {
-		Box box = new Box(
+	private EndCrystal findCrystal(Minecraft mc, BlockPos on) {
+		AABB box = new AABB(
 				on.getX() - 1.5, on.getY() - 0.5, on.getZ() - 1.5,
 				on.getX() + 2.5, on.getY() + 3.0, on.getZ() + 2.5);
-		List<EndCrystalEntity> list = mc.world.getEntitiesByClass(EndCrystalEntity.class, box, e -> true);
-		EndCrystalEntity best = null;
+		List<EndCrystal> list = mc.level.getEntitiesOfClass(EndCrystal.class, box, e -> true);
+		EndCrystal best = null;
 		double bd = Double.MAX_VALUE;
-		Vec3d ref = new Vec3d(on.getX() + 0.5, on.getY() + 1.0, on.getZ() + 0.5);
-		for (EndCrystalEntity e : list) {
-			double d = e.getPos().distanceTo(ref);
+		Vec3 ref = new Vec3(on.getX() + 0.5, on.getY() + 1.0, on.getZ() + 0.5);
+		for (EndCrystal e : list) {
+			double d = e.position().distanceTo(ref);
 			if (d < bd) {
 				bd = d;
 				best = e;
@@ -696,11 +696,11 @@ public final class CrystalEngine {
 		return best;
 	}
 
-	private int nonGlowstoneHotbar(MinecraftClient mc) {
+	private int nonGlowstoneHotbar(Minecraft mc) {
 		if (mc.player == null) return -1;
 		int prefer = origSlot;
 		if (prefer >= 36 && prefer <= 44) {
-			if (!mc.player.playerScreenHandler.getSlot(prefer).getStack().isOf(Items.GLOWSTONE)) {
+			if (!mc.player.inventoryMenu.getSlot(prefer).getItem().is(Items.GLOWSTONE)) {
 				return prefer;
 			}
 		}
@@ -708,19 +708,19 @@ public final class CrystalEngine {
 			if (i == Placer.findHotbar(mc, Items.GLOWSTONE)) continue;
 			if (i == Placer.findHotbar(mc, Items.RESPAWN_ANCHOR)) continue;
 			if (i == Placer.findHotbar(mc, Items.END_CRYSTAL)) continue;
-			if (!mc.player.playerScreenHandler.getSlot(i).getStack().isEmpty()) return i;
+			if (!mc.player.inventoryMenu.getSlot(i).getItem().isEmpty()) return i;
 		}
 		return -1;
 	}
 
-	private BlockPos shieldCell(MinecraftClient mc) {
-		Direction me = dirBetween(anchorCell, mc.player.getBlockPos());
+	private BlockPos shieldCell(Minecraft mc) {
+		Direction me = dirBetween(anchorCell, mc.player.blockPosition());
 		if (me == null || me == Direction.UP || me == Direction.DOWN) {
 			me = Direction.NORTH;
 		}
 		BlockPos cell = anchorCell.offset(me);
-		if (!mc.world.getBlockState(cell).isAir()) return null;
-		if (cell.equals(mc.player.getBlockPos()) || cell.equals(mc.player.getBlockPos().up())) return null;
+		if (!mc.level.getBlockState(cell).isAir()) return null;
+		if (cell.equals(mc.player.blockPosition()) || cell.equals(mc.player.blockPosition().up())) return null;
 		return cell;
 	}
 
@@ -730,11 +730,11 @@ public final class CrystalEngine {
 		return pop != 0 && pop > routineStart;
 	}
 
-	private void next(MinecraftClient mc, Stage s) {
+	private void next(Minecraft mc, Stage s) {
 		stage = s;
 	}
 
-	private void fail(MinecraftClient mc, String why) {
+	private void fail(Minecraft mc, String why) {
 		status = why;
 		long now = System.nanoTime();
 		nextReadyContinuous = now + Human.rand(500, 1300) * 1_000_000L;
@@ -744,7 +744,7 @@ public final class CrystalEngine {
 		startRestore(mc);
 	}
 
-	private void finishOrRestore(MinecraftClient mc) {
+	private void finishOrRestore(Minecraft mc) {
 		// set cooldown for this kind before restoring
 		long now = System.nanoTime();
 		boolean fast = AdvancedModules.enabled("air_placing");
@@ -762,7 +762,7 @@ public final class CrystalEngine {
 		startRestore(mc);
 	}
 
-	private void startRestore(MinecraftClient mc) {
+	private void startRestore(Minecraft mc) {
 		stage = Stage.RESTORE;
 		aiming = false;
 		if (mc.player != null) {

@@ -3,7 +3,7 @@ package com.idcmcpvp.humanpvp.mixin;
 import com.idcmcpvp.humanpvp.HumanPvPClient;
 import com.idcmcpvp.humanpvp.event.CombatEvents;
 import com.idcmcpvp.humanpvp.util.Human;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,13 +16,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *  - right click : short reaction pause after a fresh press (no throttle
  *                  while an item is held, so bridging still works)
  */
-@Mixin(MinecraftClient.class)
+@Mixin(Minecraft.class)
 public class MinecraftClientMixin {
 
-	@Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
 	private void humanpvp$gateAttack(CallbackInfoReturnable<Boolean> cir) {
-		MinecraftClient self = (MinecraftClient) (Object) this;
-		if (self.player == null || self.currentScreen != null) return;
+		Minecraft self = (Minecraft) (Object) this;
+		if (self.player == null || self.gui.screen() != null) return;
 
 		long now = System.nanoTime();
 		if (now < HumanPvPClient.attackReadyAt) {
@@ -37,9 +37,9 @@ public class MinecraftClientMixin {
 		CombatEvents.onAttackAttempt();
 	}
 
-	@Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
 	private void humanpvp$gateUse(CallbackInfo ci) {
-		MinecraftClient self = (MinecraftClient) (Object) this;
+		Minecraft self = (Minecraft) (Object) this;
 		if (self.player == null) return;
 		long ready = HumanPvPClient.useReadyAt;
 		if (ready != 0 && System.nanoTime() < ready) {

@@ -14,13 +14,15 @@ import com.idcmcpvp.humanpvp.util.Human;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.text.Text;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.glfw.GLFW;
 
 public class HumanPvPClient implements ClientModInitializer {
@@ -37,7 +39,7 @@ public class HumanPvPClient implements ClientModInitializer {
 	public static volatile long attackReadyAt = 0;
 	public static volatile long useReadyAt = 0;
 
-	public static KeyBinding guiKey;
+	public static KeyMapping guiKey;
 
 	private static boolean prevUseKey;
 
@@ -47,42 +49,43 @@ public class HumanPvPClient implements ClientModInitializer {
 		modules = new ModuleManager();
 		modules.registerAll();
 
-		guiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+		guiKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.humanpvp.gui",
+				InputConstants.Type.KEYBOARD,
 				GLFW.GLFW_KEY_RIGHT_BRACKET,
-				"category.humanpvp"));
+				KeyMapping.Category.MISC));
 
 		ClientTickEvents.START_CLIENT_TICK.register(HumanPvPClient::startTick);
 		ClientTickEvents.END_CLIENT_TICK.register(HumanPvPClient::endTick);
 
-		HudRenderCallback.EVENT.register(HumanPvPClient::renderHud);
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("humanpvp", "hud"), HumanPvPClient::renderHud);
 
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ConfigManager.save(config));
 	}
 
-	private static void startTick(MinecraftClient mc) {
+	private static void startTick(Minecraft mc) {
 		if (mc.player == null) {
 			prevUseKey = false;
 			return;
 		}
 
 		// open the click GUI with ]
-		while (guiKey.wasPressed()) {
-			if (mc.currentScreen == null && mc.world != null) {
-				mc.setScreen(new ClickGuiScreen());
+		while (guiKey.consumeClick()) {
+			if (mc.gui.screen() == null && mc.level != null) {
+				mc.gui.setScreen(new ClickGuiScreen());
 			}
 		}
 
 		// human right-click reaction: a short random pause after each fresh press
-		boolean pressed = mc.options.useKey.isPressed();
+		boolean pressed = mc.options.keyUse.isDown();
 		if (pressed && !prevUseKey) {
 			useReadyAt = System.nanoTime() + Human.rand(30, 110) * 1_000_000L;
 		}
 		prevUseKey = pressed;
 	}
 
-	private static void endTick(MinecraftClient mc) {
-		if (mc.player == null || mc.world == null) {
+	private static void endTick(Minecraft mc) {
+		if (mc.player == null || mc.level == null) {
 			crystal.reset();
 			inv.reset();
 			utilAim.cancel();
@@ -97,50 +100,50 @@ public class HumanPvPClient implements ClientModInitializer {
 		utilAim.tick(mc);
 	}
 
-	private static void renderHud(DrawContext ctx, RenderTickCounter counter) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc.player == null || mc.world == null) return;
-		if (mc.currentScreen instanceof ClickGuiScreen) return;
+	private static void renderHud(GuiGraphicsExtractor ctx, DeltaTracker counter) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || mc.level == null) return;
+		if (mc.gui.screen() instanceof ClickGuiScreen) return;
 
 		int x = 4;
 		int y = 4;
-		var tr = mc.textRenderer;
+		var tr = mc.font;
 
-		ctx.drawTextWithShadow(tr, "HumanPvP", x, y, 0x66E0FF);
+		ctx.text(tr, "HumanPvP", x, y, 0x66E0FF);
 		y += 11;
 
 		int shown = 0;
 		for (Module m : modules.modules) {
 			if (!m.enabled) continue;
 			if (shown >= 14) {
-				ctx.drawTextWithShadow(tr, "...", x, y, 0x888888);
+				ctx.text(tr, "...", x, y, 0x888888);
 				y += 9;
 				break;
 			}
-			ctx.drawTextWithShadow(tr, "• " + m.name, x, y, 0xB0FF9B);
+			ctx.text(tr, "• " + m.name, x, y, 0xB0FF9B);
 			y += 9;
 			shown++;
 		}
 
 		String cs = crystal.status();
 		if (cs != null && !cs.isEmpty()) {
-			ctx.drawTextWithShadow(tr, "Crystal: " + cs, x, y, 0xFFC46B);
+			ctx.text(tr, "Crystal: " + cs, x, y, 0xFFC46B);
 			y += 9;
 		}
 		String is = inv.status();
 		if (is != null && !is.isEmpty()) {
-			ctx.drawTextWithShadow(tr, "Totem: " + is, x, y, 0xFFC46B);
+			ctx.text(tr, "Totem: " + is, x, y, 0xFFC46B);
 			y += 9;
 		}
 		if (modules.isEnabled("gear_check")) {
 			for (String w : UtilityModules.warnings) {
-				ctx.drawTextWithShadow(tr, "⚠ " + w, x, y, 0xFF7B7B);
+				ctx.text(tr, "⚠ " + w, x, y, 0xFF7B7B);
 				y += 9;
 			}
 		}
 
 		// key hint, bottom left
-		Text hint = Text.literal("] opens GUI");
-		ctx.drawTextWithShadow(tr, hint, 4, mc.getWindow().getScaledHeight() - 12, 0x6E6E78);
+		Component hint = Component.literal("] opens GUI");
+		ctx.text(tr, hint, 4, ctx.guiHeight() - 12, 0x6E6E78);
 	}
 }

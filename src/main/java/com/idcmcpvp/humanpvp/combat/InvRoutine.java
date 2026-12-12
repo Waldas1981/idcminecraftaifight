@@ -3,11 +3,11 @@ package com.idcmcpvp.humanpvp.combat;
 import com.idcmcpvp.humanpvp.HumanPvPClient;
 import com.idcmcpvp.humanpvp.event.CombatEvents;
 import com.idcmcpvp.humanpvp.util.Human;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.item.Items;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
 
 /**
  * Makes inventory moves look like a real player: opens the inventory screen,
@@ -41,28 +41,28 @@ public final class InvRoutine {
 	}
 
 	/** Kick off a routine if needed. Priority: offhand totem first. */
-	public void tick(MinecraftClient mc) {
-		if (mc.player == null || mc.world == null || mc.interactionManager == null) {
+	public void tick(Minecraft mc) {
+		if (mc.player == null || mc.level == null || mc.gameMode == null) {
 			reset();
 			return;
 		}
 
 		if (state == State.IDLE) {
 			boolean wantOff = HumanPvPClient.modules.isEnabled("retoteming")
-					&& !mc.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING)
+					&& !mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)
 					&& Placer.findInventory(mc, Items.TOTEM_OF_UNDYING) >= 0;
 
 			boolean wantMain = false;
 			if (!wantOff && HumanPvPClient.modules.isEnabled("double_handing")) {
-				boolean offTotem = mc.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING);
-				boolean mainTotem = mc.player.getMainHandStack().isOf(Items.TOTEM_OF_UNDYING);
-				boolean mainEmpty = mc.player.getMainHandStack().isEmpty();
+				boolean offTotem = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING);
+				boolean mainTotem = mc.player.getMainHandItem().is(Items.TOTEM_OF_UNDYING);
+				boolean mainEmpty = mc.player.getMainHandItem().isEmpty();
 				wantMain = offTotem && mainEmpty && !mainTotem
 						&& Placer.findInventory(mc, Items.TOTEM_OF_UNDYING) >= 0;
 			}
 
 			if (!wantOff && !wantMain) return;
-			if (mc.currentScreen != null && !(mc.currentScreen instanceof InventoryScreen)) return;
+			if (mc.gui.screen() != null && !(mc.gui.screen() instanceof InventoryScreen)) return;
 
 			wantMainHand = wantMain;
 			retries = 0;
@@ -84,14 +84,14 @@ public final class InvRoutine {
 		switch (state) {
 			case REACT -> {
 				if (Human.past(deadline)) {
-					if (mc.currentScreen instanceof InventoryScreen) {
+					if (mc.gui.screen() instanceof InventoryScreen) {
 						weOpened = false;
 						state = State.OPEN_WAIT;
 						deadline = Human.deadline(
 								HumanPvPClient.config.placeMin,
 								HumanPvPClient.config.placeMax);
-					} else if (mc.currentScreen == null) {
-						mc.setScreen(new InventoryScreen(mc.player));
+					} else if (mc.gui.screen() == null) {
+						mc.gui.setScreen(new InventoryScreen(mc.player));
 						weOpened = true;
 						status = "opening inventory";
 						state = State.OPEN_WAIT;
@@ -106,7 +106,7 @@ public final class InvRoutine {
 			}
 
 			case OPEN_WAIT -> {
-				if (!(mc.currentScreen instanceof InventoryScreen)) {
+				if (!(mc.gui.screen() instanceof InventoryScreen)) {
 					// player closed it mid-routine
 					abort(mc);
 					return;
@@ -132,18 +132,18 @@ public final class InvRoutine {
 			}
 
 			case CLICK_SRC -> {
-				if (!(mc.currentScreen instanceof InventoryScreen)) {
+				if (!(mc.gui.screen() instanceof InventoryScreen)) {
 					abort(mc);
 					return;
 				}
 				if (Human.past(deadline)) {
-					PlayerScreenHandler h = mc.player.playerScreenHandler;
+					InventoryMenu h = mc.player.inventoryMenu;
 					Slot s = h.getSlot(srcSlot);
-					if (s.getStack().isEmpty() || !s.getStack().isOf(Items.TOTEM_OF_UNDYING)) {
+					if (s.getItem().isEmpty() || !s.getItem().is(Items.TOTEM_OF_UNDYING)) {
 						abort(mc);
 						return;
 					}
-					if (!h.getCursorStack().isEmpty()) {
+					if (!h.getCarried().isEmpty()) {
 						// something already on the cursor - put it back first
 						Placer.click(mc, srcSlot, 0);
 						abort(mc);
@@ -158,12 +158,12 @@ public final class InvRoutine {
 			}
 
 			case CLICK_DST -> {
-				if (!(mc.currentScreen instanceof InventoryScreen)) {
+				if (!(mc.gui.screen() instanceof InventoryScreen)) {
 					abort(mc);
 					return;
 				}
 				if (Human.past(deadline)) {
-					if (mc.player.playerScreenHandler.getCursorStack().isEmpty()) {
+					if (mc.player.inventoryMenu.getCarried().isEmpty()) {
 						abort(mc);
 						return;
 					}
@@ -171,7 +171,7 @@ public final class InvRoutine {
 					deadline = Human.deadline(
 							HumanPvPClient.config.breakMin,
 							HumanPvPClient.config.breakMax);
-					if (mc.player.playerScreenHandler.getCursorStack().isEmpty()) {
+					if (mc.player.inventoryMenu.getCarried().isEmpty()) {
 						status = "done";
 						state = State.CLOSE_WAIT;
 					} else {
@@ -182,12 +182,12 @@ public final class InvRoutine {
 			}
 
 			case CLICK_RETURN -> {
-				if (!(mc.currentScreen instanceof InventoryScreen)) {
+				if (!(mc.gui.screen() instanceof InventoryScreen)) {
 					abort(mc);
 					return;
 				}
 				if (Human.past(deadline)) {
-					if (!mc.player.playerScreenHandler.getCursorStack().isEmpty()) {
+					if (!mc.player.inventoryMenu.getCarried().isEmpty()) {
 						Placer.click(mc, srcSlot, 0); // put the swapped item back
 					}
 					status = "done";
@@ -199,7 +199,7 @@ public final class InvRoutine {
 			}
 
 			case CLOSE_WAIT -> {
-				if (!(mc.currentScreen instanceof InventoryScreen)) {
+				if (!(mc.gui.screen() instanceof InventoryScreen)) {
 					// already closed somehow, still finish cleanly
 					finish(mc);
 					return;
@@ -213,30 +213,30 @@ public final class InvRoutine {
 		}
 	}
 
-	private int findTotemSlot(MinecraftClient mc) {
+	private int findTotemSlot(Minecraft mc) {
 		// prefer a totem outside the destination (offhand=45, mainhand=selected)
 		int dst = wantMainHand ? mainHandSlot(mc) : Placer.OFFHAND_SLOT;
-		PlayerScreenHandler h = mc.player.playerScreenHandler;
+		InventoryMenu h = mc.player.inventoryMenu;
 		int fallback = -1;
 		for (int i = 9; i <= 44; i++) {
 			if (i == dst) continue;
 			Slot s = h.getSlot(i);
-			if (s.getStack().isOf(Items.TOTEM_OF_UNDYING)) {
+			if (s.getItem().is(Items.TOTEM_OF_UNDYING)) {
 				// main hand destination is a hotbar slot - don't take from it anyway
 				return i;
 			}
-			if (fallback < 0 && s.getStack().isOf(Items.TOTEM_OF_UNDYING)) fallback = i;
+			if (fallback < 0 && s.getItem().is(Items.TOTEM_OF_UNDYING)) fallback = i;
 		}
 		return fallback;
 	}
 
-	private int mainHandSlot(MinecraftClient mc) {
-		return 36 + mc.player.getInventory().selectedSlot;
+	private int mainHandSlot(Minecraft mc) {
+		return 36 + mc.player.getInventory().getSelectedSlot();
 	}
 
-	private void finish(MinecraftClient mc) {
-		if (weOpened && mc.currentScreen instanceof InventoryScreen) {
-			mc.setScreen(null);
+	private void finish(Minecraft mc) {
+		if (weOpened && mc.gui.screen() instanceof InventoryScreen) {
+			mc.gui.setScreen(null);
 		}
 		weOpened = false;
 		state = State.IDLE;
@@ -244,13 +244,13 @@ public final class InvRoutine {
 		retries = 0;
 	}
 
-	private void abort(MinecraftClient mc) {
+	private void abort(Minecraft mc) {
 		if (++retries > 3) {
 			finish(mc);
 			return;
 		}
-		if (weOpened && mc.currentScreen instanceof InventoryScreen) {
-			mc.setScreen(null);
+		if (weOpened && mc.gui.screen() instanceof InventoryScreen) {
+			mc.gui.setScreen(null);
 		}
 		weOpened = false;
 		state = State.IDLE;

@@ -3,8 +3,13 @@
 // The bundled TeaVM javac crashes (Flow$CaptureAnalyzer NPE) on ANY method-level
 // annotation and on class-literal / nested-annotation element values, so the
 // @Mixin / @Inject / @At annotations are stripped from source before compile and
-// re-inserted here as RuntimeVisibleAnnotations (JVMS 4.7.16 / 4.7.18), which is
-// exactly what org.spongepowered.asm.mixin reads at runtime.
+// re-inserted here per JVMS 4.7.16/4.7.18:
+//   - class-level @Mixin  -> RuntimeInvisibleAnnotations
+//     (@Mixin is @Retention(RetentionPolicy.CLASS); mixin reads it with
+//      Annotations.getInvisible in MixinInfo.readPriority)
+//   - method-level @Inject -> RuntimeVisibleAnnotations
+//     (@Inject is @Retention(RUNTIME); read with getSingleVisible in
+//      InjectionInfo.findAnnotation)
 //
 // Usage: node tools/patch-mixin.mjs <path/to/MinecraftClientMixin.class>
 import { readFileSync, writeFileSync } from "node:fs";
@@ -117,12 +122,19 @@ const injectAnn = (targetIdx) => Buffer.concat([
 ]);
 
 // ---- apply ----
-const already = (attrs) => attrs.some((a) => cp[a.name] && cp[a.name].tag === 1 && Buffer.from(cp[a.name].raw.subarray(3)).toString("utf8") === "RuntimeVisibleAnnotations");
-if (already(classAttrs) || methods.some((m) => already(m.attrs))) {
+// Retention matters: @Mixin is @Retention(CLASS) and mixin reads it with
+// Annotations.getInvisible(classNode, Mixin.class) -> RuntimeInvisibleAnnotations.
+// @Inject is @Retention(RUNTIME), read via Annotations.getSingleVisible ->
+// RuntimeVisibleAnnotations. (SpongePowered/Mixin: MixinInfo.readPriority,
+// InjectionInfo.findAnnotation.)
+const attrNameOf = (a) => (cp[a.name] && cp[a.name].tag === 1 ? Buffer.from(cp[a.name].raw.subarray(3)).toString("utf8") : "");
+const already = classAttrs.some((a) => attrNameOf(a) === "RuntimeInvisibleAnnotations")
+  || methods.some((m) => m.attrs.some((a) => attrNameOf(a) === "RuntimeVisibleAnnotations"));
+if (already) {
   console.log(`already patched: ${file}`);
   process.exit(0);
 }
-classAttrs.push({ name: cpAppendUtf8("RuntimeVisibleAnnotations"), data: mixinAnn });
+classAttrs.push({ name: cpAppendUtf8("RuntimeInvisibleAnnotations"), data: mixinAnn });
 for (const m of methods) {
   const name = cp[m.name] && cp[m.name].tag === 1 ? Buffer.from(cp[m.name].raw.subarray(3)).toString("utf8") : "";
   if (name === "humanpvp$gateAttack") m.attrs.push({ name: cpAppendUtf8("RuntimeVisibleAnnotations"), data: injectAnn(iStartAttack) });

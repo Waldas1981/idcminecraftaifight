@@ -14,7 +14,7 @@ A first runnable project for **Minecraft: Java Edition 26.3**, Fabric, and Java 
 | Fabric API | **0.169.0+26.3** |
 | Fabric Loom | **1.19.4** |
 
-The project uses the named Minecraft classes used by Fabric's 26.3 API sources; it intentionally does not add a Yarn mappings dependency. Minecraft 26.3 moved input handling to SDL3, so the settings key uses Minecraft's `InputConstants` keyboard key rather than depending on GLFW key constants. It is not a Bedrock mod and is not advertised as compatible with 26.4 or other Minecraft versions.
+The project uses the named Minecraft classes used by Fabric's 26.3 API sources; it intentionally does not add a Yarn mappings dependency. Minecraft 26.3 moved input handling to SDL3, so the settings key uses the 26.3 SDL3 scancode for `[` rather than depending on GLFW key constants. It is not a Bedrock mod and is not advertised as compatible with 26.4 or other Minecraft versions.
 
 ## Build, install, and launch
 

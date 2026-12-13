@@ -13,6 +13,8 @@ import net.minecraft.resources.Identifier;
 public final class MinecraftPvpAiClient implements ClientModInitializer {
     public static final String MOD_ID = "minecraft_pvp_ai";
     private static final PvpAiController CONTROLLER = new PvpAiController();
+    // Minecraft 26.3 uses SDL3 scancodes; SDL_SCANCODE_LEFTBRACKET is 47.
+    private static final int LEFT_BRACKET_KEY = 47;
     private static KeyMapping settingsKey;
 
     @Override
@@ -24,7 +26,7 @@ public final class MinecraftPvpAiClient implements ClientModInitializer {
         settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.minecraft_pvp_ai.open_settings",
                 InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_LEFT_BRACKET,
+                LEFT_BRACKET_KEY,
                 category));
 
         ClientTickEvents.END_CLIENT_TICK.register(MinecraftPvpAiClient::onClientTick);

@@ -199,4 +199,4 @@ A reinforcement-learning stage is not included. It would require a controllable,
 
 ## Verification status
 
-**Build verified by GitHub Actions; gameplay not verified.** The Minecraft 26.3 Fabric project compiled successfully with Java 25 using `./gradlew --no-daemon clean build` (CI run [49135073323](https://github.com/Waldas1981/idcminecraftaifight/actions/runs/49135073323)). The sandbox itself has no Java executable. The mod has not been launched in Minecraft, and no combat, server-compatibility, win-rate, or performance tests have been run. A successful compile is not an in-game smoke test.
+**Source build verified by GitHub Actions; gameplay not verified.** Commit `efbcc60` compiled for Minecraft 26.3 with Java 25 using `./gradlew --no-daemon clean build` (CI run [49141339896](https://github.com/Waldas1981/idcminecraftaifight/actions/runs/49141339896)). The sandbox itself has no Java executable. The mod has not been launched in Minecraft, and no combat, server-compatibility, win-rate, or performance tests have been run. A successful compile is not an in-game smoke test.

@@ -42,11 +42,15 @@ jobs:
               tail -n 100 build-output.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
+            diagnostics=$(grep -E 'error:|cannot find symbol|symbol:|location:|What went wrong|Execution failed|FAILED|Could not resolve|Exception' build-output.log | head -n 10 || true)
+            if [ -z "$diagnostics" ]; then
+              diagnostics=$(tail -n 10 build-output.log)
+            fi
             while IFS= read -r line; do
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
-              echo "::error title=Gradle build output::$line"
-            done < <(tail -n 60 build-output.log)
+              echo "::error title=Gradle diagnostic::$line"
+            done <<< "$diagnostics"
           fi
           exit "$build_status"
 

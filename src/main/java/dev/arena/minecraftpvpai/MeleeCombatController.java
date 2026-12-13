@@ -18,12 +18,20 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.phys.Vec3;
 
-/** Hotbar, food, potion, shield, hazard recovery, and melee attack decisions. */
+/** Hotbar-only combat, consumables, shield timing, totem hand swaps, and melee attack decisions. */
 final class MeleeCombatController {
     private static final double MELEE_RANGE = 3.0D;
-    private static final float ATTACK_COOLDOWN_THRESHOLD = 0.92F;
+    private static final double FULL_ATTACK_COOLDOWN_THRESHOLD = 0.92D;
     private long nextHealTick;
     private long healUntilTick;
+    private long nextTotemAttemptTick;
+    private long potionUntilTick;
+    private long foodUntilTick;
+    private String potionAction = "Drinking a potion";
+    private long totemSwapQueuedTick;
+    private int totemSourceSlot = -1;
+    private int selectedSlotBeforeTotemSwap = -1;
+    private boolean totemSwapPending;
 
     record Plan(boolean useItem, boolean healing, boolean eatingFood, boolean drinkingPotion,
                 boolean blockingWithShield, boolean placingWater, boolean breakingCobweb,
@@ -34,29 +42,11 @@ final class MeleeCombatController {
         }
     }
 
-    Plan plan(Player self, Player target, double distance, long tick,
-              HazardAssessment hazard, boolean waterAllowed) {
+    Plan plan(Minecraft client, Player self, Player target, double distance, long tick,
+              HazardAssessment hazard, boolean waterAllowed, InventorySnapshot inventorySnapshot) {
         Inventory inventory = self.getInventory();
 
         if (hazard.needsEscape()) {
-            if (hazard.burning() && !hazard.inLava() && PvpAiConfig.autoUseWaterBucket && waterAllowed) {
-                int waterSlot = findWaterBucket(inventory);
-                if (waterSlot >= 0) {
-                    inventory.setSelectedSlot(waterSlot);
-                    return new Plan(true, false, false, false, false, true, false,
-                            false, false, "Placing water to extinguish fire");
-                }
-            }
-
-            if ((hazard.inLava() || hazard.nearbyHeat() || hazard.burning())
-                    && PvpAiConfig.autoUsePotions && !self.hasEffect(MobEffects.FIRE_RESISTANCE)) {
-                int fireResistanceSlot = findPotionWithEffect(inventory, MobEffects.FIRE_RESISTANCE);
-                if (fireResistanceSlot >= 0) {
-                    inventory.setSelectedSlot(fireResistanceSlot);
-                    return potionPlan("Drinking Fire Resistance potion");
-                }
-            }
-
             if ((hazard.burning() || hazard.inLava()) && PvpAiConfig.autoUseWaterBucket && waterAllowed) {
                 int waterSlot = findWaterBucket(inventory);
                 if (waterSlot >= 0) {
@@ -66,86 +56,135 @@ final class MeleeCombatController {
                 }
             }
 
+            if ((hazard.inLava() || hazard.nearbyHeat() || hazard.burning())
+                    && PvpAiConfig.autoUsePotions && !self.hasEffect(MobEffects.FIRE_RESISTANCE)) {
+                int fireResistanceSlot = findPotionWithEffect(inventory, MobEffects.FIRE_RESISTANCE);
+                if (fireResistanceSlot >= 0) {
+                    inventory.setSelectedSlot(fireResistanceSlot);
+                    return potionPlan("Drinking Fire Resistance potion", tick);
+                }
+            }
+
             if (hazard.inCobweb()) {
                 if (PvpAiConfig.autoSelectWeapon) {
                     int swordSlot = findBestSword(inventory);
-                    if (swordSlot >= 0) inventory.setSelectedSlot(swordSlot);
+                    if (swordSlot >= 0) {
+                        inventory.setSelectedSlot(swordSlot);
+                        return new Plan(false, false, false, false, false, false, true,
+                                false, false, "Breaking cobweb with available sword");
+                    }
                 }
-                return new Plan(false, false, false, false, false, false, true,
-                        false, false, "Breaking out of cobweb");
+                if (PvpAiConfig.autoUseWaterBucket && waterAllowed) {
+                    int waterSlot = findWaterBucket(inventory);
+                    if (waterSlot >= 0) {
+                        inventory.setSelectedSlot(waterSlot);
+                        return new Plan(true, false, false, false, false, true, false,
+                                false, false, "Trying water as a cobweb escape fallback");
+                    }
+                }
+                return new Plan(false, false, false, false, false, false, false,
+                        false, false, "Trapped in cobweb; no usable sword or water bucket");
             }
 
-            // Safety movement takes precedence over eating, buffs, shielding, and attacks.
+            // Visible projectiles and crystals are escaped by movement, not by speculative item use.
             return Plan.idle();
+        }
+
+        boolean safeToPause = target == null || distance >= 5.0D
+                || (self.getOffhandItem().is(Items.SHIELD) && distance >= 3.8D
+                && !isAxe(target.getMainHandItem()) && !isAxe(target.getOffhandItem()));
+        if (this.healUntilTick > tick && isGoldenApple(self.getMainHandItem()) && self.isUsingItem()) {
+            if (safeToPause) {
+                return new Plan(true, true, false, false, false, false, false,
+                        true, false, "Continuing golden-apple use in a safer gap");
+            }
+            return disengageBeforeUse("Interrupting heal to create space");
+        }
+        if (this.foodUntilTick > tick && self.getMainHandItem().get(DataComponents.FOOD) != null
+                && self.isUsingItem()) {
+            if (safeToPause) {
+                return new Plan(true, false, true, false, false, false, false,
+                        true, false, "Continuing food use in a safer gap");
+            }
+            return disengageBeforeUse("Interrupting food to create space");
+        }
+        if (this.potionUntilTick > tick && self.getMainHandItem().is(Items.POTION) && self.isUsingItem()) {
+            if (safeToPause) return potionPlan(this.potionAction, tick);
+            return disengageBeforeUse("Interrupting potion to create space");
+        }
+        this.potionUntilTick = 0L;
+        this.foodUntilTick = 0L;
+
+        String totemAction = this.maintainTotem(client, self, inventorySnapshot, tick);
+        if (totemAction != null) {
+            return new Plan(false, false, false, false, false, false, false,
+                    true, false, totemAction);
         }
 
         if (target == null) return Plan.idle();
 
         boolean targetHasShield = target.getMainHandItem().is(Items.SHIELD)
                 || target.getOffhandItem().is(Items.SHIELD);
-        int weaponSlot = findBestWeapon(inventory, targetHasShield);
+        boolean targetBlockingWithShield = targetHasShield && target.isBlocking();
+        int weaponSlot = findBestWeapon(inventory, targetBlockingWithShield);
 
         if (this.healUntilTick <= tick && tick >= this.nextHealTick
                 && PvpAiConfig.autoHeal && self.getHealth() <= PvpAiConfig.healAtHealth) {
-            int foodSlot = findGoldenApple(inventory);
-            if (foodSlot >= 0) {
-                inventory.setSelectedSlot(foodSlot);
-                this.healUntilTick = tick + 38L;
-                this.nextHealTick = tick + 100L;
+            int healingSlot = findGoldenApple(inventory);
+            if (healingSlot < 0 && PvpAiConfig.autoUsePotions) {
+                healingSlot = findPotionWithEffect(inventory, MobEffects.INSTANT_HEALTH);
+                if (healingSlot < 0 && !self.hasEffect(MobEffects.REGENERATION)) {
+                    healingSlot = findPotionWithEffect(inventory, MobEffects.REGENERATION);
+                }
             }
-        }
-
-        boolean healing = tick < this.healUntilTick && isGoldenApple(self.getMainHandItem());
-        if (healing) {
-            return new Plan(true, true, false, false, false, false, false,
-                    true, false, "Eating golden apple");
-        }
-
-        if (PvpAiConfig.autoUsePotions && self.getHealth() <= PvpAiConfig.healAtHealth
-                && self.getHealth() < self.getMaxHealth()) {
-            int healingPotionSlot = findPotionWithEffect(inventory, MobEffects.INSTANT_HEALTH);
-            if (healingPotionSlot < 0 && !self.hasEffect(MobEffects.REGENERATION)) {
-                healingPotionSlot = findPotionWithEffect(inventory, MobEffects.REGENERATION);
-            }
-            if (healingPotionSlot >= 0) {
-                inventory.setSelectedSlot(healingPotionSlot);
-                return potionPlan("Drinking a healing potion");
+            if (healingSlot >= 0) {
+                if (!safeToPause) return disengageBeforeUse("Creating space before healing");
+                inventory.setSelectedSlot(healingSlot);
+                if (isGoldenApple(inventory.getItem(healingSlot))) {
+                    this.healUntilTick = tick + 38L;
+                    this.nextHealTick = tick + 100L;
+                    return new Plan(true, true, false, false, false, false, false,
+                            true, false, "Eating golden apple in a safer gap");
+                }
+                if (safeToPause) return potionPlan("Using an available healing potion in a safer gap", tick);
             }
         }
 
         if (PvpAiConfig.autoEatFood && self.getFoodData().getFoodLevel() <= PvpAiConfig.eatAtFoodLevel) {
             int foodSlot = findRegularFood(inventory);
-            if (foodSlot >= 0) {
+            if (foodSlot >= 0 && safeToPause) {
                 inventory.setSelectedSlot(foodSlot);
+                this.foodUntilTick = tick + 36L;
                 return new Plan(true, false, true, false, false, false, false,
-                        true, false, "Eating food and creating space");
+                        true, false, "Eating food while outside immediate melee pressure");
             }
         }
 
-        if (PvpAiConfig.autoUsePotions && distance > MELEE_RANGE + 0.5D
+        if (PvpAiConfig.autoUsePotions && safeToPause && self.getHealth() > 4.0F
                 && self.getHealth() > PvpAiConfig.healAtHealth + 1.0D) {
             if (!self.hasEffect(MobEffects.STRENGTH)) {
                 int strengthPotionSlot = findPotionWithEffect(inventory, MobEffects.STRENGTH);
                 if (strengthPotionSlot >= 0) {
                     inventory.setSelectedSlot(strengthPotionSlot);
-                    return potionPlan("Drinking Strength potion");
+                    return potionPlan("Drinking Strength potion during a safe gap", tick);
                 }
             }
             if (!self.hasEffect(MobEffects.SPEED)) {
                 int speedPotionSlot = findPotionWithEffect(inventory, MobEffects.SPEED);
                 if (speedPotionSlot >= 0) {
                     inventory.setSelectedSlot(speedPotionSlot);
-                    return potionPlan("Drinking Speed potion");
+                    return potionPlan("Drinking Speed potion during a safe gap", tick);
                 }
             }
         }
 
-        if (!healing && PvpAiConfig.autoSelectWeapon && weaponSlot >= 0) {
+        if (PvpAiConfig.autoSelectWeapon && weaponSlot >= 0
+                && inventory.getSelectedSlot() != weaponSlot) {
             inventory.setSelectedSlot(weaponSlot);
         }
 
         boolean hasMeleeWeapon = isSword(self.getMainHandItem()) || isAxe(self.getMainHandItem());
-        boolean targetHasAxe = isAxe(target.getMainHandItem());
+        boolean targetHasAxe = isAxe(target.getMainHandItem()) || isAxe(target.getOffhandItem());
         boolean blocking = PvpAiConfig.autoShield
                 && self.getOffhandItem().is(Items.SHIELD)
                 && !targetHasAxe
@@ -155,8 +194,8 @@ final class MeleeCombatController {
         String action;
         if (blocking) {
             action = "Blocking with offhand shield";
-        } else if (!hasMeleeWeapon && PvpAiConfig.autoSelectWeapon && weaponSlot < 0) {
-            action = "No sword/axe found in hotbar";
+        } else if (!hasMeleeWeapon && weaponSlot < 0) {
+            action = inventorySnapshot.detectedKit().supportNote();
         } else if (!hasMeleeWeapon) {
             action = "No sword/axe in hand";
         } else if (this.shouldWaitForFallingHit(self)) {
@@ -173,7 +212,7 @@ final class MeleeCombatController {
                 || distance > MELEE_RANGE || !self.hasLineOfSight(target) || !plan.hasMeleeWeapon()) {
             return false;
         }
-        if (self.getAttackStrengthScale(0.5F) < ATTACK_COOLDOWN_THRESHOLD) return false;
+        if (self.getAttackStrengthScale(0.5F) < FULL_ATTACK_COOLDOWN_THRESHOLD) return false;
         if (this.shouldWaitForFallingHit(self)) return false;
 
         Vec3 eye = self.getEyePosition();
@@ -195,6 +234,54 @@ final class MeleeCombatController {
     void reset() {
         this.nextHealTick = 0L;
         this.healUntilTick = 0L;
+        this.potionUntilTick = 0L;
+        this.foodUntilTick = 0L;
+        this.potionAction = "Drinking a potion";
+        this.nextTotemAttemptTick = 0L;
+        this.totemSwapQueuedTick = 0L;
+        this.totemSourceSlot = -1;
+        this.selectedSlotBeforeTotemSwap = -1;
+        this.totemSwapPending = false;
+    }
+
+    private String maintainTotem(Minecraft client, Player self, InventorySnapshot snapshot, long tick) {
+        Inventory inventory = self.getInventory();
+        if (this.totemSwapPending) {
+            if (tick > this.totemSwapQueuedTick && self.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) {
+                if (inventory.getSelectedSlot() == this.totemSourceSlot) {
+                    if (this.selectedSlotBeforeTotemSwap != this.totemSourceSlot) {
+                        inventory.setSelectedSlot(this.selectedSlotBeforeTotemSwap);
+                    } else {
+                        int weaponSlot = findBestWeapon(inventory, false);
+                        if (weaponSlot < 0) weaponSlot = findBestWeapon(inventory, true);
+                        if (weaponSlot >= 0) inventory.setSelectedSlot(weaponSlot);
+                    }
+                }
+                this.totemSwapPending = false;
+                this.nextTotemAttemptTick = tick + 100L;
+                return null;
+            }
+            if (tick - this.totemSwapQueuedTick <= 5L) return "Equipping Totem of Undying from the hotbar";
+            this.totemSwapPending = false;
+            this.nextTotemAttemptTick = tick + 100L;
+            return "Totem swap was not confirmed; reassessing inventory";
+        }
+
+        if (!PvpAiConfig.autoEquipTotem || tick < this.nextTotemAttemptTick
+                || self.getOffhandItem().is(Items.TOTEM_OF_UNDYING)
+                || self.getOffhandItem().is(Items.SHIELD)
+                || snapshot.totemHotbarSlot() < 0) {
+            return null;
+        }
+
+        this.selectedSlotBeforeTotemSwap = inventory.getSelectedSlot();
+        this.totemSourceSlot = snapshot.totemHotbarSlot();
+        inventory.setSelectedSlot(this.totemSourceSlot);
+        InputConstants.Key swapKey = KeyMappingHelper.getBoundKeyOf(client.options.keySwapOffhand);
+        KeyMapping.click(swapKey);
+        this.totemSwapQueuedTick = tick;
+        this.totemSwapPending = true;
+        return "Equipping Totem of Undying from the hotbar";
     }
 
     private boolean shouldWaitForFallingHit(Player self) {
@@ -204,20 +291,29 @@ final class MeleeCombatController {
                 && !self.isSprinting());
     }
 
-    private static Plan potionPlan(String action) {
+    private Plan potionPlan(String action, long tick) {
+        this.potionUntilTick = tick + 40L;
+        this.foodUntilTick = 0L;
+        this.potionAction = action;
         return new Plan(true, false, false, true, false, false, false,
+                true, false, action);
+    }
+
+    private static Plan disengageBeforeUse(String action) {
+        return new Plan(false, false, false, false, false, false, false,
                 true, false, action);
     }
 
     private static int findBestWeapon(Inventory inventory, boolean preferAxe) {
         int bestSlot = -1;
-        int bestScore = -1;
+        int bestScore = Integer.MIN_VALUE;
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = inventory.getItem(slot);
             int swordRank = swordRank(stack);
             int axeRank = axeRank(stack);
             if (swordRank < 0 && axeRank < 0) continue;
-            int score = Math.max(swordRank, axeRank) * 10;
+            int rank = Math.max(swordRank, axeRank);
+            int score = rank * 10;
             if (preferAxe && axeRank >= 0) score += 4;
             if (!preferAxe && swordRank >= 0) score += 4;
             if (score > bestScore) {

@@ -13,9 +13,11 @@ import net.minecraft.resources.Identifier;
 public final class MinecraftPvpAiClient implements ClientModInitializer {
     public static final String MOD_ID = "minecraft_pvp_ai";
     private static final PvpAiController CONTROLLER = new PvpAiController();
-    // Minecraft 26.3 uses SDL3 scancodes; SDL_SCANCODE_LEFTBRACKET is 47.
+    // Minecraft 26.3 uses SDL3 scancodes; LEFTBRACKET is 47 and F8 is 65.
     private static final int LEFT_BRACKET_KEY = 47;
+    private static final int F8_KEY = 65;
     private static KeyMapping settingsKey;
+    private static KeyMapping emergencyStopKey;
 
     @Override
     public void onInitializeClient() {
@@ -28,6 +30,11 @@ public final class MinecraftPvpAiClient implements ClientModInitializer {
                 InputConstants.Type.KEYBOARD,
                 LEFT_BRACKET_KEY,
                 category));
+        emergencyStopKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.minecraft_pvp_ai.emergency_stop",
+                InputConstants.Type.KEYBOARD,
+                F8_KEY,
+                category));
 
         ClientTickEvents.END_CLIENT_TICK.register(MinecraftPvpAiClient::onClientTick);
         HudElementRegistry.addLast(
@@ -36,6 +43,10 @@ public final class MinecraftPvpAiClient implements ClientModInitializer {
     }
 
     private static void onClientTick(Minecraft client) {
+        while (emergencyStopKey.consumeClick()) {
+            PvpAiConfig.enabled = false;
+            PvpAiConfig.save();
+        }
         while (settingsKey.consumeClick()) {
             if (client.gui.screen() instanceof PvpAiSettingsScreen settingsScreen) {
                 settingsScreen.onClose();

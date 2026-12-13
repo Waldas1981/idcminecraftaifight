@@ -1,4 +1,5 @@
 {
   "key.category.minecraft_pvp_ai.controls": "Minecraft PvP AI",
-  "key.minecraft_pvp_ai.open_settings": "Open PvP AI settings"
+  "key.minecraft_pvp_ai.open_settings": "Open PvP AI dashboard",
+  "key.minecraft_pvp_ai.emergency_stop": "Emergency stop PvP AI"
 }

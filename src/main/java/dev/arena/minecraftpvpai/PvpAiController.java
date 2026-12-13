@@ -10,12 +10,13 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Coordinates perception, hazard assessment, tactical planning, combat, aim, and safe input release. */
+/** Coordinates perception, kit scan, hazard response, tactical planning, and safe input arbitration. */
 public final class PvpAiController {
     private static final Logger LOGGER = LoggerFactory.getLogger("minecraft_pvp_ai/controller");
 
@@ -26,10 +27,13 @@ public final class PvpAiController {
 
     private long ticks;
     private long nextDecisionTick;
+    private long nextInventoryScanTick;
     private long nextWaterAttemptTick;
     private UUID lastTargetId;
     private MovementPlanner.Plan movementPlan = MovementPlanner.Plan.idle();
     private MeleeCombatController.Plan combatPlan = MeleeCombatController.Plan.idle();
+    private InventorySnapshot inventorySnapshot;
+    private boolean manualMovementOverride;
     private String statusLine = "Disabled";
     private String detailLine = "Press [ to open settings";
 
@@ -49,11 +53,23 @@ public final class PvpAiController {
     }
 
     private void tickSafely(Minecraft client) {
+        Player self = client.player;
+        if (self == null) {
+            this.inventorySnapshot = null;
+            InventoryScanner.clear();
+        }
+        if (self != null && (this.inventorySnapshot == null || this.ticks >= this.nextInventoryScanTick
+                || client.gui.screen() instanceof PvpAiSettingsScreen)) {
+            this.inventorySnapshot = InventoryScanner.scan(self);
+            this.nextInventoryScanTick = this.ticks + 10L;
+        }
+
         if (!PvpAiConfig.enabled) {
             releaseInputs(client);
             this.clearPlan();
             this.updateStatus("Disabled");
-            this.detailLine = "Press [ to open settings";
+            this.detailLine = self == null ? "Press [ to open settings"
+                    : "Manual controls active | " + this.inventorySummary();
             return;
         }
 
@@ -61,11 +77,10 @@ public final class PvpAiController {
             releaseInputs(client);
             this.clearPlan();
             this.updateStatus("Paused while a screen is open");
-            this.detailLine = "Close the settings/inventory screen to resume";
+            this.detailLine = "Inventory scan is read-only; close the screen to resume";
             return;
         }
 
-        Player self = client.player;
         if (client.level == null || self == null || client.gameMode == null || !self.isAlive() || self.isSpectator()) {
             releaseInputs(client);
             this.clearPlan();
@@ -82,20 +97,26 @@ public final class PvpAiController {
             return;
         }
 
-        // Hazards are checked before the no-target exit so the player can still escape or recover.
+        if (this.inventorySnapshot == null) this.inventorySnapshot = InventoryScanner.scan(self);
         HazardAssessment hazard = HazardAssessment.assess(client.level, self);
         Player target = this.perception.nearestOpponent(client, self);
         double distance = target == null ? Double.POSITIVE_INFINITY : self.distanceTo(target);
         UUID targetId = target == null ? null : target.getUUID();
         boolean targetChanged = !Objects.equals(this.lastTargetId, targetId);
+        ItemEntity drop = target == null && !hazard.needsEscape() && PvpAiConfig.autoPickupItems
+                && this.inventorySnapshot.hasOpenMainSlot()
+                ? this.perception.nearestUsefulDrop(client, self, this.inventorySnapshot) : null;
+        boolean totemTask = PvpAiConfig.autoEquipTotem && this.inventorySnapshot.totemHotbarSlot() >= 0
+                && !self.getOffhandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)
+                && !self.getOffhandItem().is(net.minecraft.world.item.Items.SHIELD);
 
         if (target == null) {
             this.opponentModel.reset();
-            if (!hazard.needsEscape()) {
+            if (!hazard.needsEscape() && drop == null && !totemTask) {
                 releaseInputs(client);
                 this.clearPlan();
                 this.updateStatus("Searching: no other player in render range");
-                this.detailLine = "The AI only observes entities rendered by this client";
+                this.detailLine = "Read-only kit scan | " + this.inventorySummary();
                 return;
             }
         } else {
@@ -105,10 +126,16 @@ public final class PvpAiController {
         if (hazard.needsEscape() || targetChanged || this.ticks >= this.nextDecisionTick) {
             boolean waterAllowed = !client.level.environmentAttributes().getValue(
                     EnvironmentAttributes.WATER_EVAPORATES, self.blockPosition());
-            this.combatPlan = this.combatController.plan(self, target, distance, this.ticks,
-                    hazard, waterAllowed);
-            this.movementPlan = this.movementPlanner.plan(self, target, distance, this.opponentModel,
-                    this.ticks, this.combatPlan, hazard);
+            this.combatPlan = this.combatController.plan(client, self, target, distance, this.ticks,
+                    hazard, waterAllowed, this.inventorySnapshot);
+            if (target == null && drop != null && !hazard.needsEscape()
+                    && this.combatPlan.action().equals("Idle")) {
+                this.movementPlan = this.movementPlanner.planToward(
+                        client.level, self, drop.position(), this.ticks);
+            } else {
+                this.movementPlan = this.movementPlanner.plan(client.level, self, target, distance,
+                        this.opponentModel, this.ticks, this.combatPlan, hazard);
+            }
             this.lastTargetId = targetId;
             int delayTicks = Math.max(1, (PvpAiConfig.reactionDelayMs + 49) / 50);
             this.nextDecisionTick = this.ticks + delayTicks;
@@ -120,35 +147,38 @@ public final class PvpAiController {
         } else if (this.combatPlan.placingWater()) {
             this.aimAtPosition(self, this.waterAimPoint(self, hazard));
         } else if (target != null) {
-            this.aimAt(self, target);
+            this.aimAtPosition(self, this.opponentModel.predictedAimPosition(target));
         }
 
-        this.applyInputs(client, self, hazard);
+        this.manualMovementOverride = this.applyInputs(client, self, hazard);
         boolean attacked = target != null
                 && this.combatController.tryAttack(client, self, target, distance, this.combatPlan);
+        if (attacked) this.movementPlanner.noteAttackQueued(this.ticks);
 
         if (target == null) {
-            this.updateStatus(this.movementPlan.action() + " (no target)");
-            this.detailLine = String.format(Locale.ROOT, "Hazard: %s   Health: %.1f   Food: %d",
-                    hazard.description(), self.getHealth(), self.getFoodData().getFoodLevel());
+            if (drop != null && !hazard.needsEscape() && !this.combatPlan.consumingItem()) {
+                this.updateStatus(this.movementPlan.action());
+            } else {
+                this.updateStatus(this.movementPlan.action() + " (no target)");
+            }
+            this.detailLine = String.format(Locale.ROOT, "Kit: %s | HP %.1f | food %d | %s",
+                    PvpAiConfig.activeKit(this.inventorySnapshot).label(), self.getHealth(),
+                    self.getFoodData().getFoodLevel(), this.manualMovementOverride ? "manual movement" : this.inventorySummary());
             return;
         }
 
         String targetName = target.getName().getString();
         if (attacked) {
-            this.updateStatus("Attacking " + targetName);
+            this.updateStatus("Attack queued for " + targetName);
         } else {
             String action = hazard.needsEscape() || this.combatPlan.action().equals("Combat ready")
                     ? this.movementPlan.action()
                     : this.combatPlan.action();
-            this.updateStatus(action + " " + targetName + " (opponent: " + this.opponentModel.tendency() + ")");
+            this.updateStatus(action + " | opponent: " + this.opponentModel.tendency());
         }
-        this.detailLine = String.format(Locale.ROOT, "Target: %s   Range: %.2f   Health: %.1f",
-                targetName, distance, self.getHealth());
-    }
-
-    private void aimAt(Player self, Player target) {
-        this.aimAtPosition(self, target.getEyePosition());
+        this.detailLine = String.format(Locale.ROOT, "Kit: %s | target %.1f blocks | HP %.1f | %s",
+                PvpAiConfig.activeKit(this.inventorySnapshot).label(), distance, self.getHealth(),
+                this.manualMovementOverride ? "manual movement override" : this.inventorySummary());
     }
 
     private void aimAtPosition(Player self, Vec3 targetPosition) {
@@ -185,15 +215,34 @@ public final class PvpAiController {
                 && Math.abs(desiredPitch - self.getXRot()) <= 10.0F;
     }
 
-    private void applyInputs(Minecraft client, Player self, HazardAssessment hazard) {
-        client.options.keyUp.setDown(this.movementPlan.forward());
-        client.options.keyDown.setDown(this.movementPlan.backward());
-        client.options.keyLeft.setDown(this.movementPlan.left());
-        client.options.keyRight.setDown(this.movementPlan.right());
-        client.options.keySprint.setDown(this.movementPlan.sprint());
-        client.options.keyJump.setDown(this.movementPlan.jump());
-        client.options.keyAttack.setDown(this.combatPlan.breakingCobweb());
+    private boolean applyInputs(Minecraft client, Player self, HazardAssessment hazard) {
+        boolean physicalUp = physicalKeyDown(client.options.keyUp);
+        boolean physicalDown = physicalKeyDown(client.options.keyDown);
+        boolean physicalLeft = physicalKeyDown(client.options.keyLeft);
+        boolean physicalRight = physicalKeyDown(client.options.keyRight);
+        boolean physicalSprint = physicalKeyDown(client.options.keySprint);
+        boolean physicalJump = physicalKeyDown(client.options.keyJump);
+        boolean manualOverride = PvpAiConfig.manualMovementPriority
+                && (physicalUp || physicalDown || physicalLeft || physicalRight || physicalSprint || physicalJump);
 
+        if (manualOverride) {
+            client.options.keyUp.setDown(physicalUp);
+            client.options.keyDown.setDown(physicalDown);
+            client.options.keyLeft.setDown(physicalLeft);
+            client.options.keyRight.setDown(physicalRight);
+            client.options.keySprint.setDown(physicalSprint);
+            client.options.keyJump.setDown(physicalJump);
+        } else {
+            boolean sprintReset = this.movementPlanner.sprintResetActive(this.ticks);
+            client.options.keyUp.setDown(!sprintReset && this.movementPlan.forward());
+            client.options.keyDown.setDown(this.movementPlan.backward());
+            client.options.keyLeft.setDown(this.movementPlan.left());
+            client.options.keyRight.setDown(this.movementPlan.right());
+            client.options.keySprint.setDown(!sprintReset && this.movementPlan.sprint());
+            client.options.keyJump.setDown(this.movementPlan.jump());
+        }
+
+        client.options.keyAttack.setDown(this.combatPlan.breakingCobweb());
         if (this.combatPlan.placingWater()) {
             client.options.keyUse.setDown(false);
             if (this.ticks >= this.nextWaterAttemptTick && this.isFacing(self, this.waterAimPoint(self, hazard))) {
@@ -205,6 +254,11 @@ public final class PvpAiController {
             this.nextWaterAttemptTick = this.ticks;
             client.options.keyUse.setDown(this.combatPlan.useItem());
         }
+        return manualOverride;
+    }
+
+    private String inventorySummary() {
+        return this.inventorySnapshot == null ? "Kit scan pending" : this.inventorySnapshot.summary();
     }
 
     private void clearPlan() {
@@ -213,6 +267,7 @@ public final class PvpAiController {
         this.lastTargetId = null;
         this.nextDecisionTick = this.ticks;
         this.nextWaterAttemptTick = this.ticks;
+        this.manualMovementOverride = false;
         this.opponentModel.reset();
         this.movementPlanner.reset();
         this.combatController.reset();
@@ -237,14 +292,24 @@ public final class PvpAiController {
         return PvpAiConfig.enabled;
     }
 
+    public InventorySnapshot inventorySnapshot() {
+        return this.inventorySnapshot;
+    }
+
+    private static boolean physicalKeyDown(KeyMapping mapping) {
+        InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(mapping);
+        return key != null && key.getValue() >= 0 && InputConstants.isKeyDown(key.getValue());
+    }
+
     private static void releaseInputs(Minecraft client) {
         if (client.options == null) return;
-        client.options.keyUp.setDown(false);
-        client.options.keyDown.setDown(false);
-        client.options.keyLeft.setDown(false);
-        client.options.keyRight.setDown(false);
-        client.options.keySprint.setDown(false);
-        client.options.keyJump.setDown(false);
+        // Preserve real keyboard input so disabling or pausing the AI never locks out movement.
+        client.options.keyUp.setDown(physicalKeyDown(client.options.keyUp));
+        client.options.keyDown.setDown(physicalKeyDown(client.options.keyDown));
+        client.options.keyLeft.setDown(physicalKeyDown(client.options.keyLeft));
+        client.options.keyRight.setDown(physicalKeyDown(client.options.keyRight));
+        client.options.keySprint.setDown(physicalKeyDown(client.options.keySprint));
+        client.options.keyJump.setDown(physicalKeyDown(client.options.keyJump));
         client.options.keyUse.setDown(false);
         client.options.keyAttack.setDown(false);
     }

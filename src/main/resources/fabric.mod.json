@@ -3,7 +3,7 @@
   "id": "minecraft_pvp_ai",
   "version": "${version}",
   "name": "Minecraft PvP AI",
-  "description": "A client-side, configurable sword-and-axe PvP practice AI with autonomous vanilla-style movement and combat controls.",
+  "description": "A client-side PvP practice AI with inventory-based kit recognition, manual movement override, and safety-first vanilla controls.",
   "authors": ["Arena AI"],
   "contact": {
     "sources": "https://github.com/Waldas1981/idcminecraftaifight"

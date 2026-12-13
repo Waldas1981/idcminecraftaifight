@@ -1,207 +1,142 @@
-# Minecraft PvP AI (Fabric client mod)
+# Minecraft PvP AI — Fabric client mod
 
-A **Fabric client mod** for **Minecraft: Java Edition 26.3** and Java 25+. It provides a configurable **sword/axe PvP practice controller**. Press **`[`** in-game to open the settings screen. Enable **Autonomous AI** there; once the screen is closed, the mod takes over aiming and vanilla movement/attack/use key mappings so no keyboard input is needed during the fight. A prebuilt, versioned `.jar` is available from the [v0.2.0+26.3 release](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.2.0%2B26.3).
+A configurable **Minecraft Java 26.3** practice mod with a rule-based sword/axe combat baseline, local hazard escape, read-only kit recognition, safe-gap consumables, and a manual movement override. It does **not** implement every PvP kit or promise human-level play. Current build and runtime limitations are listed below so that inventory recognition is not confused with specialist combat support.
 
-> **Use only where automation is permitted.** The AI is off by default, and automation on remote servers is separately off by default. The setting is an explicit opt-in; it does not bypass server rules or anti-cheat. Test first in a local practice world or a server that has authorized bots.
+> **Use only where automation is permitted.** AI is off by default. Remote-server automation is separately off by default. The mod does not bypass server rules or anti-cheat. Try it first in a private local practice world or on a server that has explicitly authorized it.
 
-## Target and dependencies
+## Install and try it
 
-| Component | Version |
-|---|---|
-| Minecraft | Java Edition **26.3** (“Wilderness Bound”) |
-| Java | **25** or newer |
-| Fabric Loader | **0.20.1** or newer |
-| Fabric API | **0.169.0+26.3** |
-| Fabric Loom | **1.19.4** |
+Requirements: **Minecraft Java 26.3**, **Java 25+**, **Fabric Loader 0.20.1+**, and **Fabric API 0.169.0+26.3**.
 
-The project uses the named Minecraft classes used by Fabric's 26.3 API sources; it intentionally does not add a Yarn mappings dependency. Minecraft 26.3 moved input handling to SDL3, so the settings key uses the 26.3 SDL3 scancode for `[` rather than depending on GLFW key constants. It is not a Bedrock mod and is not advertised as compatible with 26.4 or other Minecraft versions.
+1. Install Fabric Loader and Fabric API for Minecraft 26.3.
+2. Download **[`minecraft-pvp-ai-0.3.0.jar`](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.3.0%2B26.3)** from the v0.3.0+26.3 release.
+3. Put that jar, unchanged, in the same profile's `mods` folder as Fabric API.
+4. Launch the profile and press **`[`** to open the dashboard.
+5. Press **Scan kit**, then **Auto recommend** if you want the conservative preset. Start the AI explicitly; recommendations do not silently enable it.
+6. Press **F8** or the dashboard's **EMERGENCY STOP** button to stop the AI. The dashboard hotkey and emergency-stop key can be rebound in Minecraft's Controls menu.
 
-## Install the Fabric mod (.jar)
+Build from source with a Java 25 JDK using `./gradlew build` (Windows: `gradlew.bat build`). Output: `build/libs/minecraft-pvp-ai-0.3.0.jar`.
 
-1. Install a Minecraft Java Edition **26.3** Fabric client profile with Fabric Loader **0.20.1+**.
-2. Install Fabric API **0.169.0+26.3** into that profile's `mods` folder.
-3. Download **`minecraft-pvp-ai-0.2.0.jar`** from the [v0.2.0+26.3 GitHub release](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.2.0%2B26.3).
-4. Put the downloaded mod jar in the same profile's `mods` folder. Do not unzip it; leave the Fabric API jar alongside it.
-5. Launch the 26.3 Fabric profile. In a world, press **`[`**. Configure the AI and turn **Autonomous AI** on, then close the screen. Press `[` again or reopen the settings and turn it off to stop.
+## Dashboard, permissions, and taking control
 
-The AI and remote-server automation are both off by default. Use automation only where it is permitted; the mod does not bypass server rules or anti-cheat.
+The dashboard has **Start AI**, **Emergency Stop**, **Scan kit**, **Auto recommend**, and a cycling **kit override**. The in-game HUD shows controller state, health, target distance, detected kit, and inventory counts. Movement, combat, and safety settings are saved immediately in `config/minecraft-pvp-ai.properties`.
 
-### Build from source
+**You can move while the AI is running.** By default, physically held movement/sprint/jump keys take priority over AI steering. If you press a movement key, the mod passes through your movement keys instead of forcing its own direction; the combat controller may continue aiming and deciding attacks. Turn off **Manual movement wins** only if you deliberately want fully autonomous steering. When the AI is off, paused, or stopped, movement keys are restored from the actual bound key state rather than held false by the mod. Mouse look remains separate; this setting specifically yields movement.
 
-To build instead of downloading the release jar, install a Java 25 JDK and run:
+The mod uses Minecraft's **current key mappings** for its dashboard and vanilla action paths. It does not read `options.txt`, request a controls file, or claim that keybinds control actions implemented by a separate bot framework. No external API or server bot is used.
 
-```sh
-./gradlew build
-```
+The inventory scanner reads **only the local player's inventory and visible entity data**. It does not open containers, rearrange armor, inspect another player's hidden inventory, or access data through walls. A scan of a player's own inventory is read-only. Useful nearby ground drops are approached only when there is no visible opponent, no active hazard, and a main-inventory slot is empty; vanilla pickup and server ownership rules still decide whether an item is collected. It never clicks a container or steals from another inventory.
 
-On Windows use `gradlew.bat build`. Gradle downloads the game and build dependencies on the first build. The Fabric mod jar is `build/libs/minecraft-pvp-ai-0.2.0.jar`. For a development client, Loom normally provides `./gradlew runClient`.
+## What the kit scanner recognizes
 
-The config is stored at `.minecraft/config/minecraft-pvp-ai.properties` (or the active launcher's equivalent config directory). The settings screen saves changes immediately.
+Kit names and contents vary by server. Auto-detection is an **item-composition heuristic**, not proof of a server's rules. You can select an override from the dashboard when a kit is ambiguous. **Recognition is not the same as a completed kit strategy.**
 
-## Source tree
-
-```text
-.
-├── build.gradle
-├── gradle.properties
-├── settings.gradle
-├── gradlew / gradlew.bat
-├── gradle/wrapper/
-├── src/main/java/dev/arena/minecraftpvpai/
-│   ├── MinecraftPvpAiClient.java
-│   ├── ClientPerception.java
-│   ├── PvpAiConfig.java
-│   ├── PvpAiController.java
-│   ├── MovementPlanner.java
-│   ├── HazardAssessment.java
-│   ├── MeleeCombatController.java
-│   ├── OpponentModel.java
-│   └── PvpAiSettingsScreen.java
-└── src/main/resources/
-    ├── fabric.mod.json
-    └── assets/minecraft_pvp_ai/lang/en_us.json
-```
-
-## Controls and settings
-
-The **`[`** key opens (and toggles closed) the settings screen. The key is registered in Minecraft's Controls menu and can be rebound if the keyboard layout does not produce the expected bracket key.
-
-The screen exposes:
-
-- AI on/off, difficulty/aim turn rate, tactical reaction delay, and preferred melee spacing.
-- Circle-strafing, optional jump assist, pursuit sprinting, hotbar weapon selection, and optional falling-hit timing.
-- Golden-apple healing, regular hotbar food (with several risky vanilla foods excluded), food/health thresholds, and offhand shield use.
-- Helpful drinkable potions (fire resistance, healing, strength, and speed) plus optional water-bucket escape where the environment permits water placement.
-- Remote-server automation permission (off by default) and debug HUD / decision logging.
-
-When the AI is active, it pauses and releases its simulated controls whenever a GUI is open, the player is unavailable, or a remote server is not opted into. It only chooses targets among other player entities currently rendered by the client; it does not reveal entities through walls. The AI does not automate menus, matchmaking, shops, or inventory/armor rearrangement.
-
-## What is implemented
-
-| Area | Status | Behavior / boundary |
+| Detected profile | Signals used | Current behavior |
 |---|---|---|
-| Perception and target selection | **Implemented*** | Chooses the nearest alive, non-spectator player among client-rendered entities, up to 32 blocks away. It does not infer unseen players or filter teams. |
-| Aim | **Implemented*** | Smoothly turns toward the target's eye position, with a turn-rate limit selected by difficulty. A line-of-sight and aim-alignment check gates attacks. |
-| Movement | **Implemented*** | Alternates left/right circling; closes distance outside the preferred range; backs away when crowded, critically low, or consuming food/potions. Collision recovery and a local escape vector respond to fire, lava, nearby fire/magma, and cobwebs. This is not pathfinding or edge avoidance. |
-| Combat | **Implemented*** | Uses the vanilla attack key path, waits for a near-full Java attack cooldown, and uses a conservative 3-block melee-distance heuristic. It selects a hotbar sword or axe by material tier, preferring an axe when the target holds a shield. Optional falling-hit timing waits through an airborne ascent and attacks on a falling window; vanilla still decides whether a swing is critical. Copper weapons are included. |
-| Defense and recovery | **Partial*** | Uses hotbar golden apples and regular food while excluding several risky vanilla foods, and recognizes drinkable fire-resistance, healing, Strength, and Speed potions by their effect components. It can place a hotbar water bucket for fire/lava escape only where the effective environment attribute allows water, and attacks a detected cobweb with a sword when available. Offhand shield use is limited to nearby non-axe threats at low health. All item choices are conservative heuristics, not full inventory management. |
-| Opponent adaptation | **Partial heuristic*** | Counts whether the opponent tends to close, retreat, or circle, then adjusts spacing slightly or counters a lateral tendency. This is a short online heuristic, not a trained model. |
-| Configuration, logs, recovery | **Implemented*** | Properties file, in-game settings, state HUD, transition-only decision logs, and fail-safe input release/disable on a runtime exception. |
-| Navigation and other PvP styles | **Future** | No pathfinding, cliff/edge avoidance, crystal PvP, bows/crossbows, splash/lingering potion throws, pearls, tridents, spears, mace/crystal combos, building, armor swapping, totem management, or server-specific combat rules. |
+| Sword | Sword present | Sword/axe melee baseline: range, cooldown gate, aim, approach/retreat, strafe, optional falling-hit timing. |
+| Axe / shield | Axe and shield present | Same melee baseline; uses an axe when a visible shield is actively blocking, then reassesses. Uses its own offhand shield conservatively. |
+| UHC-style | Bow/crossbow, web, bucket, and blocks together | Recognized; survival and melee baseline only. No bow/crossbow attack, lava placement, or block-building strategy. |
+| Potion | Several potion stacks | Recognized; supported **drinkable beneficial** effects and safe-gap healing only. No splash-potion aim/throw controller. |
+| SMP / mixed | Totem + shield + pearls or several golden apples | Recognized; safe melee baseline and hotbar totem support only. |
+| Crystal | End crystal plus obsidian or respawn anchor | Recognized; backs away from a nearby visible end crystal. No crystal/anchor placement, detonation, or crystal-combo automation. |
+| Mace | Mace present | Recognized; no smash attack, wind-charge launch, or mace weapon controller. |
+| Bow / crossbow | Bow or crossbow | Recognized; can make a short local dodge for a visible incoming arrow/trident, but does not aim or fire bows/crossbows. |
+| No melee weapon | No supported sword/axe found | Does not pretend to have a weapon; keeps distance. |
 
-\* Status describes source completeness only; no runtime behavior is claimed as verified in this workspace.
+The **Auto recommend** button selects conservative movement, reaction, spacing, safety, and inventory settings from the scan. It does not enable remote automation, and it does not unlock unimplemented kit mechanics. `AUTO_DETECT` can also be overridden manually. Different loadouts can classify differently on different servers.
 
-### Movement controller: how the techniques become code
+## Implemented baseline
 
-- **Spacing and pursuit:** target distance is compared with the selected preferred distance (default 3.1 blocks). The controller advances when outside a tolerance band and backs up when too close. If recent observations say the target often closes distance, the preferred range moves outward slightly.
-- **Strafing/circling:** the controller holds one lateral vanilla movement key, switches sides periodically, and uses a small count of the opponent's observed lateral movement to choose the other direction. It does not claim to perform frame-perfect counter-strafing.
-- **Sprint management:** sprint is held during pursuit, not intentionally during close-range attacks. A sprinting attack can add knockback and terminate sprinting, so the simple controller avoids sprinting in its close-range band rather than trying to time repeated sprint resets.
-- **Jumping and critical hits:** jump assist is optional and deliberately coarse. When falling-hit timing is enabled, attacks are deferred while the player is rising and may be queued during a falling window once cooldown and aim checks pass. It does not schedule or initiate a jump specifically for a crit, model every crit-blocking condition, or promise critical hits; vanilla/server rules decide the result.
-- **Knockback and recovery:** after knockback changes the distance, the spacing controller pursues again. It can move away from locally detected fire/lava/magma and attacks a cobweb while escaping, with a recovery jump where appropriate. Recovery is still local and heuristic: there is no route planner, hazard prediction, or edge/cliff avoidance.
-- **Aim and attacks:** yaw/pitch move by a bounded amount each tick. A swing is queued through the vanilla attack mapping when distance, visibility, aim alignment, weapon, and cooldown checks all pass. It does not fabricate attack packets or claim to bypass reach checks.
-- **Projectiles and dodging:** not implemented. Current lateral movement may incidentally avoid some shots, but it has no projectile detection, trajectory prediction, or dodge evaluation.
+- **Observation:** selects the nearest alive, non-spectator player among client-rendered player entities (up to 32 blocks); sees visible held/offhand items, position changes, local terrain, and visible arrows/tridents/crystals only. It cannot know the opponent's hidden inventory, true intentions, health, cooldown, ping, or server state.
+- **Opponent model:** short-lived heuristics for closing/retreating, circling, direction changes, jumping, visible shield use, and visible ranged use. These are uncertain tendencies, not learning or guaranteed prediction. Aim uses a very small capped lead from recent observed movement.
+- **Movement:** strafing/circling with periodic side changes; approaches at an angle, holds a configurable range, retreats while consuming items or at critical health, sprints on approach, jumps only for optional spacing/collision recovery, avoids short locally visible blocked/unsupported/hazardous steps, and retries a different angle after collision. This is **local short-horizon route checking**, not full pathfinding.
+- **Attack:** uses Minecraft's normal client attack mapping when a sword/axe is actually held, the target is visible, aim is aligned, range is within the baseline's 3-block heuristic, and attack cooldown is at least 92%. Server hit validation remains authoritative. It does not spam swings continuously.
+- **Weapon choice:** scans the hotbar and selects sword/axe material tiers. It prefers the axe only while a target visibly has a shield raised; otherwise it prefers the sword. It does not score every enchantment, durability state, custom attribute, or server-specific weapon rule.
+- **Safety and recovery:** recognizes a local cobweb, fire/lava/nearby magma or fire, a nearby visible end crystal, and an arrow/trident whose short linear path estimate may intersect the player. It tries an available sword to break a web; water is a fallback only if no sword is available and the local environment permits water. It can use a water bucket or fire-resistance potion for eligible fire/lava situations, backs away from a nearby crystal, and strafes away from an imminent visible projectile estimate.
+- **Healing and defensive items:** uses hotbar golden apples, safe ordinary food, selected beneficial drinkable potions, and an offhand shield under conservative distance/health conditions. It retreats to create a gap before healing instead of intentionally eating at point-blank range. These choices do not predict final damage or guarantee safety.
+- **Totem of Undying:** if enabled, the offhand is **not already a shield**, and a totem is in the hotbar, the mod uses the normal swap-hands key to equip the totem in the offhand, then restores the prior selected hotbar slot when safe. It does not move a totem out of the main inventory automatically. A held totem is single-use and cannot save the player from every death cause; this is a fallback, not immortality. If a shield is already in the offhand, the AI preserves it rather than silently replacing it.
+- **Ground items:** approaches useful visible drops only when there is no visible opponent/hazard and an empty main-inventory slot is available. No custom pickup packet is sent; standard game/server pickup behavior applies.
+- **Logging and failure handling:** state transitions are logged when enabled. Runtime controller errors release AI-held inputs and disable the controller.
 
-## Research notes: confirmed mechanics vs implementation assumptions
+### Movement techniques: mechanic vs. technique
 
-### Combat and movement mechanics survey
+- **Verified game mechanic:** sprinting changes movement speed and consumes hunger/saturation; jumping changes vertical movement and can combine with sprinting. Repeated jumps can be predictable and expose the player. The controller sprints for pursuit, not as a permanent input, and jump assist is optional and off by default.
+- **Verified Java combat mechanic:** an attack while sprinting can produce extra knockback and end sprinting; that attack takes precedence over a critical hit. A critical hit requires a falling attack and several other conditions. The controller's fall-timing option only waits for a falling window—it does not guarantee a critical hit.
+- **Community technique, not a special game rule:** W-tapping/S-tapping and spacing are player timing techniques often used to manage sprint state/knockback. The optional W-tap setting briefly releases forward/sprint after a **queued swing**, not a confirmed hit. It is off by default and has not been shown to improve results on this bot or any server. S-tapping and jump resets are researched but not implemented.
+- **Counter-strafing / circling:** the mod changes its lateral direction based on observed movement and periodically changes sides. There is no claim of frame-perfect counter-strafing or guaranteed evasion.
 
-| Topic | Confirmed Java behavior / tactical consequence | Current AI behavior |
+## Java 26.3 mechanics and scope notes
+
+The official 26.3 release notes describe the content update and SDL3 input changes; they do not announce a new PvP combat system. That does **not** prove that every server uses vanilla values: attributes, datapacks, plugins, custom items, latency, and anti-cheat can change outcomes.
+
+| Mechanic | Research finding | Implemented response / limit |
 |---|---|---|
-| Weapon damage | A fully charged, unenchanted sword's base damage varies by tier: wooden/golden 4, stone/copper 5, iron 6, diamond 7, netherite 8; swords use 1.6 attacks/second ([melee attack](https://minecraft.wiki/w/Melee_attack), [copper sword](https://minecraft.wiki/w/Copper_Sword)). Axes generally trade slower recovery for harder single hits and can disable shields ([copper axe](https://minecraft.wiki/w/Copper_Axe)). Actual damage also depends on attack attributes, cooldown, enchantments/effects, armor and toughness. | Selects by material tier and shield context; does not calculate expected post-armor damage or compare enchantments/durability. |
-| Timing and cooldown | Java's attack cooldown reduces undercharged damage. About 84.8% charge is the documented threshold for critical, sweep and sprint-knockback attacks ([attack cooldown](https://minecraft.wiki/w/Attack_cooldown)). | Queues vanilla attacks at 92% charge; no custom damage or attack packet. |
-| Reach and line of sight | The normal Java entity-attack range is 3 blocks by default, but attack-range components/attributes and server configuration can change it. Vanilla also validates the actual hit. | Uses a 3.0-block range heuristic plus line-of-sight; the server remains authoritative. |
-| Critical hits | A normal critical hit must connect while falling and also obey cooldown and other state conditions; Java critical hits add 50% to base melee damage. Sprinting changes the hit into a sprint-knockback attack instead ([melee attack](https://minecraft.wiki/w/Melee_attack), [sprinting](https://minecraft.wiki/w/Sprinting)). | Optional falling-hit timing defers attacks during ascent and permits them while descending after cooldown/aim checks. It does not initiate a jump or promise a critical hit. |
-| Sprinting / knockback | Sprinting increases travel speed; sprint-attacks add knockback and end the sprint. Knockback changes spacing and can move either player into/out of range. | Sprint only while pursuing; the next spacing plan reacts to the new distance. No precise sprint-reset timing or velocity prediction. |
-| Shields / armor / healing | Shields block many frontal attacks after a raise delay, but axes can disable them. Armor, toughness and protection enchantments reduce damage; food, golden apples, and potions have use times and item effects. | Uses an offhand shield only against a nearby non-axe threat at low health; can eat hotbar golden apples/regular food and drink selected beneficial potions. No armor swap or totem logic; splash/lingering potions are not thrown. |
-| Strafing / opponent tracking | Lateral movement changes the opponent's view and attack alignment; repeating the same direction is predictable. | Alternates circle direction and weakly counters an observed lateral tendency. It does not model human reaction or network latency. |
-| Projectiles | Bow/crossbow/projectile attacks require projectile-specific launch, travel-time, gravity and target-motion handling; an aim-at-current-position rule is not sufficient. | Not implemented; lateral movement is incidental, not a deliberate projectile dodge. |
-| Terrain / elevation / hazards | Obstacles, ledges, water, fire, fall risk, uneven ground and vertical separation affect reach, movement and survival. | Detects local fire/lava/magma and cobweb hazards and chooses an escape direction; can try Fire Resistance, water-bucket placement, or cobweb attacks. No pathfinding, edge avoidance, hazard map, or deliberate high-ground planner. |
-| PvP styles | Sword/axe melee, shield play, ranged, potions, pearl use and crystal-style combat have different timing, item and risk rules. Java combat is not Bedrock combat. | Sword/axe melee remains the only combat profile. A few drinkable potion and hazard-recovery actions are item support, not full potion PvP; other styles remain extension points. |
+| Attack cooldown | Java melee has a weapon-dependent cooldown; a low charge reduces damage. Around 84.8% charge is the threshold for critical, sweep, and sprint-knockback attacks. Bedrock and legacy/custom server combat differ. | Waits for 92% before queuing a melee swing. This is a controller heuristic, not a server-confirmed hit. |
+| Attack range | Default Java survival melee reach is commonly documented as 3 blocks; attributes/components or server rules can change it. | 3-block distance heuristic plus line-of-sight/aim checks; not authoritative hitbox or latency prediction. |
+| Criticals and sweep | Java criticals require falling and other conditions; sprint knockback has priority over a crit. Sword sweeps require their own conditions and can be undesirable in some situations. | Falling timing is optional; no special sweep attack logic. Vanilla resolves the actual hit. |
+| Shield / axe | Java shields have a raise delay and directional protection; an axe can disable a raised shield. An opponent merely carrying a shield is not proof that it is raised. | Responds to observed blocking with a hotbar axe if available; switches back to sword after the visible block ends. It does not calculate shield cooldown/durability. |
+| Knockback | Knockback is a game mechanic influenced by attack type, resistance, enchantments, and server rules. W/S tapping is a community technique, not the knockback mechanic itself. | Recomputes spacing from client-observed positions; no authoritative knockback or hit confirmation. |
+| Mace | In Java, a mace smash needs a fall of at least 1.5 blocks; fall distance, enchantments, and the landing position change damage and risk. | Detection only. No mace or wind-charge attack, fall planner, or landing-risk controller. |
+| Totem | It must be held in main/offhand to trigger, is consumed on use, and has exceptions such as void damage and `/kill`. | Hotbar-to-offhand swap only when the offhand is not a shield. Does not rearrange the main inventory or assume another totem exists. |
+| Cobweb | Webs slow movement. Sword is a fast breaker; whether water washes a web is version/data-pack dependent. The 26.3 wiki change history records a snapshot change and re-addition to the fluid-washed tag, so custom servers must still be treated as unknown. | Sword first; water fallback only when no sword is available and local water placement is allowed. No water is assumed to be universal. |
+| End crystals | Visible crystals can explode when damaged; proximity and terrain/armor affect risk. Crystal PvP is kit- and server-specific. | Escapes from a visible crystal within a short local radius; no crystal placement, attacking, explosion calculation, anchor, bed, minecart, or totem-pop combo logic. |
+| Arrows / tridents | Projectile motion is affected by velocity, gravity, drag, and server corrections. | A short (10-tick) linear arrow/trident estimate may trigger a lateral dodge. No bow aiming, crossbow charging, projectile lead, cover planner, or ping compensation. |
+| Armor / enchantments | Armor, toughness, protection, durability, effects, attributes, and server damage rules affect outcomes. | Inventory scan recognizes item classes, not a full damage simulator or every armor enchantment/durability value. |
+| Kit formats | Community kit names/loadouts are not universal; server rules and inventories differ. | Profiles are guesses from local item composition and are manually overrideable. Unsupported styles remain unsupported. |
 
-The numbers above describe ordinary vanilla Java item/mechanic references, not a promise for a custom server. The official 26.3 notes do not announce a combat-system rewrite; item components, attributes, plugins/mods, datapacks, and server rules can still alter the outcome.
+Detailed kit categories (sword, axe, SMP, crystal, potion, UHC, cart, mace, spear, and vanilla) are useful vocabulary, not a promise that every server uses those definitions. The recognizer currently labels some of them from inventory signals; specialist cart, spear, bed, anchor, crystal, mace, ranged, and splash-potion play are not implemented.
 
-### Movement tactics: when they help and where they fail
+## Threat-and-response guide
 
-| Technique | Useful when | Risk / limitation | AI translation |
-|---|---|---|---|
-| Lateral strafe / circle | Close-range tracking, reducing a straight-line approach, and forcing the opponent to keep adjusting aim. | A fixed direction becomes predictable; circling into blocks or edges can be worse than a straight retreat. | Alternate the side on a timer and bias toward the side opposite a detected opponent orbit; collision recovery flips the side. |
-| Sprint pursuit | Closing an open gap or catching a retreating target. | Consumes hunger/saturation; sprint-attacks trade damage timing for knockback and cancel sprint. | Sprint only while outside the preferred-distance band, not as a permanent close-range input. |
-| Spacing / retreat | Staying near the useful melee band; retreat can buy time for food or prevent a low-health trade. | Backpedaling can lose pressure or walk off an edge; there is no edge detector yet. | Advance when too far, back up when crowded, and retreat while consuming items or when critically low. |
-| Jump / crit positioning | A properly timed falling hit can be a critical in Java; jumps can also clear a small obstruction. | Jumping at the wrong phase is not a crit, predictable hopping is easy to read, and low ceilings/ledges can punish it. | Optional coarse jump assist; falling-hit timing can wait through ascent, but does not start jumps or model every critical-hit condition. |
-| Knockback response | Re-acquiring range after a hit, especially if pushed away from the target. | The same knockback can push a player toward hazards or break line of sight; latency affects observed positions. | Recompute spacing from the next client observation; no momentum or server-latency model. |
-| Terrain / elevation | Cover can break projectile line-of-sight; high ground can improve visibility and change vertical aim/reach. | Chasing blindly around corners, water/fire/fall hazards, and confined spaces requires path and hazard planning. | Local heat/cobweb escape checks are implemented, but terrain routing and ledge avoidance are still future work. |
-| Projectile dodge | Irregular lateral changes can make a shot harder to lead. | A fixed circle is still predictable; proper dodging needs projectile tracking and travel-time prediction. | No projectile recognition or deliberate dodge yet. |
+| Situation / recognition | Immediate behavior | Fallback and compatibility boundary |
+|---|---|---|
+| **Cobweb:** feet/body/head block is a cobweb | Stop melee targeting, aim at the web, break with a hotbar sword. | If no sword is in the hotbar, try a water bucket only if local water placement is allowed; otherwise keep trying to escape and report that no supported item is available. Custom server/block rules may differ. |
+| **Repeated melee pressure / knockback:** opponent closes or recent positions change | Reassess range, use a changing lateral angle, avoid swinging outside the cooldown/range gate, and retreat at critical health. | No authoritative hit-event or combo detector; shield only when available and threat rules permit. Reposition after the next observation. |
+| **Fire / lava / heat:** on fire, in lava, or adjacent to fire/magma | Move toward a locally safer direction; use an available Fire Resistance drink or water bucket where allowed. | Water is unavailable in evaporating-water environments; no guarantee against server-specific fluid rules. If no item exists, movement is the fallback. |
+| **Crystal:** a visible End Crystal within about 5 blocks | Move away from the visible entity before normal combat decisions. | The mod does not estimate blast rays, armor, explosion knockback, or server protection; seek cover manually. It does not attack or place crystals. |
+| **Shield pressure / axe:** target visibly uses a shield | If safe and available, choose a hotbar axe; reassess and return to sword after blocking stops. Avoid own shield use against a visible axe holder. | If no axe, reposition/wait; no repeated forced switch and no guarantee the axe hit connected or disabled a custom shield. |
+| **Arrow / trident:** visible arrow/trident short path may pass close to player | Move laterally using the locally selected escape direction. | Linear prediction is short and can be wrong due to gravity, drag, latency, and corrections; no detection for every projectile class. Use cover manually. |
+| **Hole, ledge, wall, corner:** the next two local movement samples lack support, intersect a block, or are hazardous | Reject that short route, try the strafe/reverse angle, and use collision recovery. | Not full pathfinding; no global escape-route search or guarantee against knockback from the server. Disable AI movement or take manual control at any time. |
+| **Low health / depleted hotbar resources** | Stop point-blank eating; create a gap before an available heal; keep distance when critically low. Equip an available hotbar totem if the offhand is not a shield. | If no healing item or totem is accessible, the AI can only retreat/reposition; it does not invent supplies or rearrange the main inventory. No automatic re-engagement prediction is claimed. |
+| **Ground item** | Approach a nearby useful drop only when no opponent/hazard is visible and there is space. | Vanilla/server pickup protection, item ownership, pickup delay, or a full inventory may prevent collection; the AI does not force pickup. |
 
-Java's modern attack cooldown dates from post-1.8 combat and differs from Bedrock's combat rules. 26.3 also changes input handling to SDL3, but its official release notes do not describe a PvP combat rewrite. The mod targets only Java 26.3 and does not attempt to auto-detect custom “1.8-style” server rules.
-
-### Confirmed for Java Edition
-
-- Minecraft 26.3 is the “Wilderness Bound” Java release. Its official notes focus on the content drop and do not announce a PvP combat-system rewrite. That is not proof that every server or datapack uses vanilla combat values.
-- Java melee attacks use an attack cooldown: undercharged hits do less damage. The attack-cooldown reference documents a threshold of about **84.8%** for critical, sweep, and sprint-knockback attacks. This mod waits until **92%** before queuing an attack as a conservative controller threshold; vanilla/server rules still decide the actual outcome.
-- A Java critical hit requires a falling hit and has other conditions; sprint-knockback attacks take precedence over crits. Swords have higher attack speed and sweep behavior; axes deal more damage per committed hit and can disable shields. Copper swords/axes exist in this version family and are considered by hotbar selection.
-- Default Java survival entity attack range is **3 blocks**; attributes and item attack-range components can change it. This implementation's 3.0-block distance test is a vanilla default heuristic, not a substitute for the server's authoritative hitbox/range test.
-- Shields have a raise delay and can be disabled by axe attacks. Sprinting increases travel speed but consumes food/saturation and an attack while sprinting produces a different knockback tradeoff. Armor, toughness, enchantments, effects, and item attributes alter dealt/received damage; this controller does not calculate a prediction of final damage.
-
-### Assumptions and scope boundaries
-
-- The initial mode assumes ordinary survival-style Java melee combat and a cooperative practice target. A server can change item components, reach, cooldowns, protection, teams, or anti-cheat policy.
-- “Difficulty” currently changes aim turn rate; reaction delay changes how often the tactical movement plan is refreshed. A 0 ms setting means every client tick (nominally 50 ms at 20 TPS), not sub-tick decisions. These are hand-designed control settings, not calibrated human reaction distributions.
-- The opponent model sees position changes only. It cannot reliably know attack cooldown, attack intent, shield-use state, armor enchantments, ping, or server-side hidden state.
-- The mod drives the local client through vanilla movement, item-use, and attack input paths. It has not been measured against server anti-cheat or validated against every server-side configuration.
+A situation not listed above may have no specialist response. In particular, crystal/anchor placement, traps made from blocks, lava placement, holes that are not in the local movement sample, potion splash timing, elytra/mace dives, and server-specific abilities are **not** implemented.
 
 ## Architecture
 
-1. `MinecraftPvpAiClient` registers the `[` key, client tick, and debug HUD.
-2. `PvpAiConfig` loads/saves the properties file and validates values.
-3. `ClientPerception` selects a target from client-rendered player entities.
-4. `OpponentModel` tracks short-term distance and lateral movement tendencies.
-5. `HazardAssessment` detects local fire/lava/heat and cobweb conditions and proposes a short escape vector.
-6. `MovementPlanner` produces pursuit, spacing, strafe, sprint, and recovery decisions.
-7. `MeleeCombatController` handles hotbar weapons, food, supported drinkable potions, shield, water-bucket/cobweb recovery, attack timing, and the vanilla attack-key click.
-8. `PvpAiController` coordinates the modules, assesses hazards even when no opponent is visible, smooths aim, applies controls, and releases inputs on unsafe/error states; `PvpAiSettingsScreen` exposes configuration.
+```text
+MinecraftPvpAiClient   key mappings, tick hook, HUD, F8 emergency stop
+PvpAiSettingsScreen    dashboard, scan/recommend controls, settings
+InventorySnapshot      read-only local inventory counts and profile signals
+ClientPerception       rendered player selection and safe-state ground drops
+OpponentModel          uncertain movement/visible-item tendencies
+HazardAssessment       web, heat, visible crystals, short arrow/trident trajectory
+MovementPlanner        spacing, strafe, sprint/jump decisions, local route checks
+MeleeCombatController  sword/axe attacks, consumables, shield, web fallback, totem swap
+PvpAiController        state priorities, manual input arbitration, logs, safe release
+PvpAiConfig            persisted settings and recommendations
+```
 
-The planner is a priority-ordered threshold state machine: safety/pause, local hazard escape, target search, emergency consumables/cobweb recovery, healing/food, shield, then pursue/space/circle and obstacle recovery. Safety gates win over combat actions. This is easier to inspect and tune than reinforcement learning without a resettable, version-exact training arena and measured data. No language model or reinforcement-learning model is used in the tick loop. A future learned policy should propose high-level actions offline; timing-sensitive aim, collision, and input control should remain in the game-side controller.
+The controller is a priority state machine (pause/permission → immediate hazard → limited inventory safety action → safe healing/defence → melee spacing/attack → safe pickup/search). Utility is hand-coded rather than learned. No trained machine-learning model is included. A future model would need a resettable version-matched arena, logged state/action/reward data, held-out opponents, and controlled evaluation before it could be called an improvement.
 
-## Adding more PvP styles
+## Repeatable testing
 
-Keep each style behind a `CombatProfile`/strategy interface that consumes a shared immutable observation and returns a proposed movement/combat action. Then:
+The repository contains classifier unit tests and a manual arena drill plan in [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md). CI's `build` runs the tests and compiles the jar. **No Minecraft launch, PvP match, escape drill, win rate, survival time, hit rate, latency test, or performance measurement has yet been run.** Compilation and unit tests do not establish gameplay correctness.
 
-1. Add its settings to `PvpAiConfig` and the screen.
-2. Add a profile implementation without moving Minecraft input writes into the opponent model.
-3. Validate item components, attack range, cooldowns, and use timing for the exact target version.
-4. Add isolated arena scenarios and compare against the sword/axe baseline before enabling the profile by default.
+## Research sources
 
-Suggested order: refine item selection and hazard recovery, add ranged bow/crossbow and projectile dodging, then consider splash/lingering potion throws and specialized crystal or other server-specific styles. Those additions are roadmap items, not current features.
+Official and API sources:
 
-## Training and evaluation plan
+- [Mojang: Minecraft Java Edition 26.3 release notes](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3) — version-specific release changes; absence of a combat change in the notes is not proof against server customization.
+- [Fabric documentation: key mappings](https://docs.fabricmc.net/develop/key-mappings) — client key mappings and client tick usage.
+- [Fabric Loader 0.20.1 release](https://github.com/FabricMC/fabric-loader/releases/tag/0.20.1) and [Fabric API 0.169.0+26.3](https://modrinth.com/mod/fabric-api/version/0.169.0+26.3).
 
-No matches have been run and no win rate, accuracy, or training result is claimed. Once built, evaluate in a repeatable private arena with fixed gear, food, terrain, and starting distance. Record each match manually or with a separate authorized test harness; do not compare runs with different kits or server rules.
+Detailed mechanics references (community-maintained secondary references, checked for Java behavior; verify custom server rules independently):
 
-| Scenario / baseline | What it tests |
-|---|---|
-| Stationary target at 2, 3, and 5 blocks | Aim, range gate, approach/retreat transitions, attack cooldown behavior |
-| Human strafes left/right on a fixed 32-tick rhythm | Lateral tracking and side adaptation |
-| Human circles consistently in one direction | Whether opponent tendency changes the chosen strafe side |
-| Aggressive melee pursuit | Retreat/spacing and survival with/without shield and golden apples |
-| Shield user with axe available | Weapon preference and shield interaction |
-| Flat arena, then a small obstacle arena and a raised platform | Collision recovery; document that edge avoidance/pathfinding is not implemented |
-| No apples / no sword or axe in hotbar | Safe fallback and understandable diagnostics |
+- [Minecraft Wiki: melee attack and cooldown](https://minecraft.wiki/w/Melee_attack), [sprinting](https://minecraft.wiki/w/Sprinting), [jumping](https://minecraft.wiki/w/Jumping), and [knockback](https://minecraft.wiki/w/Knockback_(mechanic)).
+- [Minecraft Wiki: shield](https://minecraft.wiki/w/Shield), [armor](https://minecraft.wiki/w/Armor), [interaction range](https://minecraft.wiki/w/Interaction_range), and [totem of undying](https://minecraft.wiki/w/Totem_of_Undying).
+- [Minecraft Wiki: mace](https://minecraft.wiki/w/Mace), [cobweb](https://minecraft.wiki/w/Cobweb), [end crystal](https://minecraft.wiki/w/End_crystal), and [PvP kit categories](https://minecraft.wiki/w/PvP_kit).
 
-For each condition, use a fixed number of rounds (for example, 20 per opponent style), rotate which side starts, and repeat after every controller change. Track win/loss/draw, hits attempted and landed, hit accuracy, damage dealt/received, time in the preferred distance band, time sprinting, movement-direction changes, recoveries from collision/knockback, healing items used, survival time, and average client tick cost. Report the sample size and server/version/config with any result. Hold out at least one opponent movement pattern and one arena layout from tuning to identify overfitting.
+## Build and gameplay verification
 
-A reinforcement-learning stage is not included. It would require a controllable, resettable server-side simulation, logged state/action/reward traces, a reward that values survival and positioning as well as damage, and held-out evaluation against scripted and human opponents. Until that exists, the rule-based baseline is more transparent and practical.
-
-## Sources
-
-- [Mojang: Minecraft Java Edition 26.3 release notes](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)
-- [Minecraft Wiki: Java Edition 26.3](https://minecraft.wiki/w/Java_Edition_26.3)
-- [Minecraft Wiki: Melee attack](https://minecraft.wiki/w/Melee_attack) and [attack cooldown](https://minecraft.wiki/w/Attack_cooldown)
-- [Minecraft Wiki: Interaction range](https://minecraft.wiki/w/Interaction_range), [sprinting](https://minecraft.wiki/w/Sprinting), [knockback](https://minecraft.wiki/w/Knockback_(mechanic)), [shield](https://minecraft.wiki/w/Shield), and [armor](https://minecraft.wiki/w/Armor)
-- [Minecraft Wiki: Copper sword](https://minecraft.wiki/w/Copper_Sword) and [copper axe](https://minecraft.wiki/w/Copper_Axe)
-- [Fabric Loader 0.20.1 release](https://github.com/FabricMC/fabric-loader/releases/tag/0.20.1)
-- [Fabric API 0.169.0+26.3 release](https://modrinth.com/mod/fabric-api/version/0.169.0+26.3)
-- [Fabric API 26.3 key mapping API source](https://github.com/FabricMC/fabric-api/tree/26.3/fabric-key-mapping-api-v1/src/client/java/net/fabricmc/fabric/api/client/keymapping/v1) and [HUD API source](https://github.com/FabricMC/fabric-api/tree/26.3/fabric-rendering-v1/src/client/java/net/fabricmc/fabric/api/client/rendering/v1/hud)
-
-## Verification status
-
-**The installable v0.2.0 jar was built by GitHub Actions; gameplay is not verified.** Commit `4f31349` passed `./gradlew --no-daemon clean build` with Java 25 (CI run [49141917694](https://github.com/Waldas1981/idcminecraftaifight/actions/runs/49141917694)); the run attached `minecraft-pvp-ai-0.2.0.jar` to the [v0.2.0+26.3 release](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.2.0%2B26.3). The sandbox itself has no Java executable. The mod has not been launched in Minecraft, and no combat, server-compatibility, win-rate, or performance tests have been run. A successful compile is not an in-game smoke test.
+The source targets Minecraft Java **26.3**, Fabric Loader **0.20.1+**, Fabric API **0.169.0+26.3**, and Java **25+**. The current work is not in-game verified. Test only where you have permission, and share logs/config/version details if reporting a bug; do not send credentials.

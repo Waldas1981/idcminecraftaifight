@@ -37,9 +37,12 @@ public final class PvpAiConfig {
     public static Difficulty difficulty = Difficulty.STANDARD;
     public static int reactionDelayMs = 120;
     public static double preferredDistance = 3.1D;
+    public static CombatKit kitOverride = CombatKit.AUTO_DETECT;
     public static boolean circleStrafe = true;
     public static boolean autoSprint = true;
     public static boolean jumpAssist = false;
+    public static boolean sprintReset = false;
+    public static boolean manualMovementPriority = true;
     public static boolean autoSelectWeapon = true;
     public static boolean autoHeal = true;
     public static double healAtHealth = 8.0D;
@@ -49,9 +52,12 @@ public final class PvpAiConfig {
     public static boolean autoUseWaterBucket = true;
     public static boolean preferFallingHits = true;
     public static boolean autoShield = true;
+    public static boolean autoEquipTotem = true;
+    public static boolean autoPickupItems = true;
     public static boolean allowRemoteAutomation = false;
     public static boolean debugHud = true;
     public static boolean decisionLogging = true;
+    public static CombatKit lastDetectedKit = CombatKit.AUTO_DETECT;
 
     private PvpAiConfig() {
     }
@@ -70,9 +76,12 @@ public final class PvpAiConfig {
             difficulty = readEnum(properties, "difficulty", Difficulty.class, Difficulty.STANDARD);
             reactionDelayMs = clamp(readInt(properties, "reactionDelayMs", 120), 0, 1000);
             preferredDistance = clamp(readDouble(properties, "preferredDistance", 3.1D), 2.2D, 5.0D);
+            kitOverride = readEnum(properties, "kitOverride", CombatKit.class, CombatKit.AUTO_DETECT);
             circleStrafe = readBoolean(properties, "circleStrafe", true);
             autoSprint = readBoolean(properties, "autoSprint", true);
             jumpAssist = readBoolean(properties, "jumpAssist", false);
+            sprintReset = readBoolean(properties, "sprintReset", false);
+            manualMovementPriority = readBoolean(properties, "manualMovementPriority", true);
             autoSelectWeapon = readBoolean(properties, "autoSelectWeapon", true);
             autoHeal = readBoolean(properties, "autoHeal", true);
             healAtHealth = clamp(readDouble(properties, "healAtHealth", 8.0D), 2.0D, 18.0D);
@@ -82,6 +91,8 @@ public final class PvpAiConfig {
             autoUseWaterBucket = readBoolean(properties, "autoUseWaterBucket", true);
             preferFallingHits = readBoolean(properties, "preferFallingHits", true);
             autoShield = readBoolean(properties, "autoShield", true);
+            autoEquipTotem = readBoolean(properties, "autoEquipTotem", true);
+            autoPickupItems = readBoolean(properties, "autoPickupItems", true);
             allowRemoteAutomation = readBoolean(properties, "allowRemoteAutomation", false);
             debugHud = readBoolean(properties, "debugHud", true);
             decisionLogging = readBoolean(properties, "decisionLogging", true);
@@ -99,9 +110,12 @@ public final class PvpAiConfig {
         properties.setProperty("difficulty", difficulty.name());
         properties.setProperty("reactionDelayMs", Integer.toString(reactionDelayMs));
         properties.setProperty("preferredDistance", Double.toString(preferredDistance));
+        properties.setProperty("kitOverride", kitOverride.name());
         properties.setProperty("circleStrafe", Boolean.toString(circleStrafe));
         properties.setProperty("autoSprint", Boolean.toString(autoSprint));
         properties.setProperty("jumpAssist", Boolean.toString(jumpAssist));
+        properties.setProperty("sprintReset", Boolean.toString(sprintReset));
+        properties.setProperty("manualMovementPriority", Boolean.toString(manualMovementPriority));
         properties.setProperty("autoSelectWeapon", Boolean.toString(autoSelectWeapon));
         properties.setProperty("autoHeal", Boolean.toString(autoHeal));
         properties.setProperty("healAtHealth", Double.toString(healAtHealth));
@@ -111,6 +125,8 @@ public final class PvpAiConfig {
         properties.setProperty("autoUseWaterBucket", Boolean.toString(autoUseWaterBucket));
         properties.setProperty("preferFallingHits", Boolean.toString(preferFallingHits));
         properties.setProperty("autoShield", Boolean.toString(autoShield));
+        properties.setProperty("autoEquipTotem", Boolean.toString(autoEquipTotem));
+        properties.setProperty("autoPickupItems", Boolean.toString(autoPickupItems));
         properties.setProperty("allowRemoteAutomation", Boolean.toString(allowRemoteAutomation));
         properties.setProperty("debugHud", Boolean.toString(debugHud));
         properties.setProperty("decisionLogging", Boolean.toString(decisionLogging));
@@ -123,6 +139,42 @@ public final class PvpAiConfig {
         } catch (IOException exception) {
             LOGGER.error("Could not save PvP AI settings to {}", path, exception);
         }
+    }
+
+    public static CombatKit activeKit(InventorySnapshot inventory) {
+        return kitOverride == CombatKit.AUTO_DETECT ? inventory.detectedKit() : kitOverride;
+    }
+
+    /** Applies conservative recommendations without silently enabling automation or remote play. */
+    public static void applyRecommendedSettings(InventorySnapshot inventory) {
+        CombatKit kit = inventory.detectedKit();
+        kitOverride = CombatKit.AUTO_DETECT;
+        difficulty = Difficulty.STANDARD;
+        reactionDelayMs = 120;
+        circleStrafe = true;
+        autoSprint = true;
+        jumpAssist = false;
+        sprintReset = false;
+        manualMovementPriority = true;
+        autoSelectWeapon = true;
+        autoHeal = true;
+        autoEatFood = true;
+        autoUsePotions = inventory.potionCount() > 0;
+        autoUseWaterBucket = inventory.waterBucketCount() > 0;
+        preferFallingHits = true;
+        autoShield = inventory.offhandShield();
+        autoEquipTotem = true;
+        autoPickupItems = true;
+
+        preferredDistance = switch (kit) {
+            case AXE_SHIELD, UHC, SMP -> 3.2D;
+            case POTION -> 3.0D;
+            case RANGED, CRYSTAL, MACE -> 3.4D;
+            case SWORD, FIST, AUTO_DETECT -> 3.1D;
+        };
+        healAtHealth = kit == CombatKit.POTION || kit == CombatKit.UHC ? 9.0D : 8.0D;
+        eatAtFoodLevel = 14;
+        // Never override the user's separate server permission setting.
     }
 
     private static Path configPath() {

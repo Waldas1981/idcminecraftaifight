@@ -43,6 +43,11 @@ public final class PvpAiConfig {
     public static boolean autoSelectWeapon = true;
     public static boolean autoHeal = true;
     public static double healAtHealth = 8.0D;
+    public static boolean autoEatFood = true;
+    public static int eatAtFoodLevel = 14;
+    public static boolean autoUsePotions = true;
+    public static boolean autoUseWaterBucket = true;
+    public static boolean preferFallingHits = true;
     public static boolean autoShield = true;
     public static boolean allowRemoteAutomation = false;
     public static boolean debugHud = true;
@@ -71,6 +76,11 @@ public final class PvpAiConfig {
             autoSelectWeapon = readBoolean(properties, "autoSelectWeapon", true);
             autoHeal = readBoolean(properties, "autoHeal", true);
             healAtHealth = clamp(readDouble(properties, "healAtHealth", 8.0D), 2.0D, 18.0D);
+            autoEatFood = readBoolean(properties, "autoEatFood", true);
+            eatAtFoodLevel = clamp(readInt(properties, "eatAtFoodLevel", 14), 6, 19);
+            autoUsePotions = readBoolean(properties, "autoUsePotions", true);
+            autoUseWaterBucket = readBoolean(properties, "autoUseWaterBucket", true);
+            preferFallingHits = readBoolean(properties, "preferFallingHits", true);
             autoShield = readBoolean(properties, "autoShield", true);
             allowRemoteAutomation = readBoolean(properties, "allowRemoteAutomation", false);
             debugHud = readBoolean(properties, "debugHud", true);
@@ -95,6 +105,11 @@ public final class PvpAiConfig {
         properties.setProperty("autoSelectWeapon", Boolean.toString(autoSelectWeapon));
         properties.setProperty("autoHeal", Boolean.toString(autoHeal));
         properties.setProperty("healAtHealth", Double.toString(healAtHealth));
+        properties.setProperty("autoEatFood", Boolean.toString(autoEatFood));
+        properties.setProperty("eatAtFoodLevel", Integer.toString(eatAtFoodLevel));
+        properties.setProperty("autoUsePotions", Boolean.toString(autoUsePotions));
+        properties.setProperty("autoUseWaterBucket", Boolean.toString(autoUseWaterBucket));
+        properties.setProperty("preferFallingHits", Boolean.toString(preferFallingHits));
         properties.setProperty("autoShield", Boolean.toString(autoShield));
         properties.setProperty("allowRemoteAutomation", Boolean.toString(allowRemoteAutomation));
         properties.setProperty("debugHud", Boolean.toString(debugHud));

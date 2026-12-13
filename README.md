@@ -48,6 +48,7 @@ For a development client, Loom normally provides `./gradlew runClient`. The conf
 │   ├── PvpAiConfig.java
 │   ├── PvpAiController.java
 │   ├── MovementPlanner.java
+│   ├── HazardAssessment.java
 │   ├── MeleeCombatController.java
 │   ├── OpponentModel.java
 │   └── PvpAiSettingsScreen.java
@@ -63,10 +64,10 @@ The **`[`** key opens (and toggles closed) the settings screen. The key is regis
 The screen exposes:
 
 - AI on/off, difficulty/aim turn rate, tactical reaction delay, and preferred melee spacing.
-- Circle-strafing, optional jump assist, pursuit sprinting, and hotbar sword/axe selection.
-- Golden-apple healing and its health threshold, plus offhand shield use.
-- Remote-server automation permission (off by default).
-- Debug HUD and decision logging.
+- Circle-strafing, optional jump assist, pursuit sprinting, hotbar weapon selection, and optional falling-hit timing.
+- Golden-apple healing, regular hotbar food (with several risky vanilla foods excluded), food/health thresholds, and offhand shield use.
+- Helpful drinkable potions (fire resistance, healing, strength, and speed) plus optional water-bucket escape where the environment permits water placement.
+- Remote-server automation permission (off by default) and debug HUD / decision logging.
 
 When the AI is active, it pauses and releases its simulated controls whenever a GUI is open, the player is unavailable, or a remote server is not opted into. It only chooses targets among other player entities currently rendered by the client; it does not reveal entities through walls. The AI does not automate menus, matchmaking, shops, or inventory/armor rearrangement.
 
@@ -76,12 +77,12 @@ When the AI is active, it pauses and releases its simulated controls whenever a 
 |---|---|---|
 | Perception and target selection | **Implemented*** | Chooses the nearest alive, non-spectator player among client-rendered entities, up to 32 blocks away. It does not infer unseen players or filter teams. |
 | Aim | **Implemented*** | Smoothly turns toward the target's eye position, with a turn-rate limit selected by difficulty. A line-of-sight and aim-alignment check gates attacks. |
-| Movement | **Implemented*** | Alternates left/right circling; closes distance outside the preferred range; backs away when crowded or critically low on health; sprints only during pursuit. Collision with a horizontal obstacle can reverse the strafe and trigger a recovery jump. |
-| Combat | **Implemented*** | Uses the vanilla attack key path, waits for a near-full Java attack cooldown, and uses a conservative 3-block melee-distance heuristic. It selects a hotbar sword or axe by material tier, preferring an axe when the target holds a shield. Copper weapons are included. |
-| Defense and healing | **Partial*** | Holds an offhand shield against a nearby non-axe threat at low health; retreats and uses a golden apple from the hotbar when the configured health threshold is reached. The shield choice intentionally does not assume a shield is safe against an axe. |
+| Movement | **Implemented*** | Alternates left/right circling; closes distance outside the preferred range; backs away when crowded, critically low, or consuming food/potions. Collision recovery and a local escape vector respond to fire, lava, nearby fire/magma, and cobwebs. This is not pathfinding or edge avoidance. |
+| Combat | **Implemented*** | Uses the vanilla attack key path, waits for a near-full Java attack cooldown, and uses a conservative 3-block melee-distance heuristic. It selects a hotbar sword or axe by material tier, preferring an axe when the target holds a shield. Optional falling-hit timing waits through an airborne ascent and attacks on a falling window; vanilla still decides whether a swing is critical. Copper weapons are included. |
+| Defense and recovery | **Partial*** | Uses hotbar golden apples and regular food while excluding several risky vanilla foods, and recognizes drinkable fire-resistance, healing, Strength, and Speed potions by their effect components. It can place a hotbar water bucket for fire/lava escape only where the effective environment attribute allows water, and attacks a detected cobweb with a sword when available. Offhand shield use is limited to nearby non-axe threats at low health. All item choices are conservative heuristics, not full inventory management. |
 | Opponent adaptation | **Partial heuristic*** | Counts whether the opponent tends to close, retreat, or circle, then adjusts spacing slightly or counters a lateral tendency. This is a short online heuristic, not a trained model. |
 | Configuration, logs, recovery | **Implemented*** | Properties file, in-game settings, state HUD, transition-only decision logs, and fail-safe input release/disable on a runtime exception. |
-| Navigation and other PvP styles | **Future** | No pathfinding, crystal PvP, bows/crossbows, potions, pearls, tridents, spears, mace/crystal combos, building, armor swapping, totem management, or server-specific combat rules. |
+| Navigation and other PvP styles | **Future** | No pathfinding, cliff/edge avoidance, crystal PvP, bows/crossbows, splash/lingering potion throws, pearls, tridents, spears, mace/crystal combos, building, armor swapping, totem management, or server-specific combat rules. |
 
 \* Status describes source completeness only; no runtime behavior is claimed as verified in this workspace.
 
@@ -90,8 +91,8 @@ When the AI is active, it pauses and releases its simulated controls whenever a 
 - **Spacing and pursuit:** target distance is compared with the selected preferred distance (default 3.1 blocks). The controller advances when outside a tolerance band and backs up when too close. If recent observations say the target often closes distance, the preferred range moves outward slightly.
 - **Strafing/circling:** the controller holds one lateral vanilla movement key, switches sides periodically, and uses a small count of the opponent's observed lateral movement to choose the other direction. It does not claim to perform frame-perfect counter-strafing.
 - **Sprint management:** sprint is held during pursuit, not intentionally during close-range attacks. A sprinting attack can add knockback and terminate sprinting, so the simple controller avoids sprinting in its close-range band rather than trying to time repeated sprint resets.
-- **Jumping and critical hits:** jump assist is optional and deliberately coarse. It can jump while approaching or to recover from a collision, but it does **not** time a hit for the falling portion of a jump, detect every crit-blocking condition, or promise critical hits.
-- **Knockback and recovery:** after knockback changes the distance, the spacing controller pursues again. Recovery is limited to directional correction, side changes, and a jump when horizontal collision is reported; there is no route planner or edge/cliff avoidance yet.
+- **Jumping and critical hits:** jump assist is optional and deliberately coarse. When falling-hit timing is enabled, attacks are deferred while the player is rising and may be queued during a falling window once cooldown and aim checks pass. It does not schedule or initiate a jump specifically for a crit, model every crit-blocking condition, or promise critical hits; vanilla/server rules decide the result.
+- **Knockback and recovery:** after knockback changes the distance, the spacing controller pursues again. It can move away from locally detected fire/lava/magma and attacks a cobweb while escaping, with a recovery jump where appropriate. Recovery is still local and heuristic: there is no route planner, hazard prediction, or edge/cliff avoidance.
 - **Aim and attacks:** yaw/pitch move by a bounded amount each tick. A swing is queued through the vanilla attack mapping when distance, visibility, aim alignment, weapon, and cooldown checks all pass. It does not fabricate attack packets or claim to bypass reach checks.
 - **Projectiles and dodging:** not implemented. Current lateral movement may incidentally avoid some shots, but it has no projectile detection, trajectory prediction, or dodge evaluation.
 
@@ -104,13 +105,13 @@ When the AI is active, it pauses and releases its simulated controls whenever a 
 | Weapon damage | A fully charged, unenchanted sword's base damage varies by tier: wooden/golden 4, stone/copper 5, iron 6, diamond 7, netherite 8; swords use 1.6 attacks/second ([melee attack](https://minecraft.wiki/w/Melee_attack), [copper sword](https://minecraft.wiki/w/Copper_Sword)). Axes generally trade slower recovery for harder single hits and can disable shields ([copper axe](https://minecraft.wiki/w/Copper_Axe)). Actual damage also depends on attack attributes, cooldown, enchantments/effects, armor and toughness. | Selects by material tier and shield context; does not calculate expected post-armor damage or compare enchantments/durability. |
 | Timing and cooldown | Java's attack cooldown reduces undercharged damage. About 84.8% charge is the documented threshold for critical, sweep and sprint-knockback attacks ([attack cooldown](https://minecraft.wiki/w/Attack_cooldown)). | Queues vanilla attacks at 92% charge; no custom damage or attack packet. |
 | Reach and line of sight | The normal Java entity-attack range is 3 blocks by default, but attack-range components/attributes and server configuration can change it. Vanilla also validates the actual hit. | Uses a 3.0-block range heuristic plus line-of-sight; the server remains authoritative. |
-| Critical hits | A normal critical hit must connect while falling and also obey cooldown and other state conditions; Java critical hits add 50% to base melee damage. Sprinting changes the hit into a sprint-knockback attack instead ([melee attack](https://minecraft.wiki/w/Melee_attack), [sprinting](https://minecraft.wiki/w/Sprinting)). | Jump assist is optional and coarse; it does not schedule hits on the falling arc, so it does not promise crits. |
+| Critical hits | A normal critical hit must connect while falling and also obey cooldown and other state conditions; Java critical hits add 50% to base melee damage. Sprinting changes the hit into a sprint-knockback attack instead ([melee attack](https://minecraft.wiki/w/Melee_attack), [sprinting](https://minecraft.wiki/w/Sprinting)). | Optional falling-hit timing defers attacks during ascent and permits them while descending after cooldown/aim checks. It does not initiate a jump or promise a critical hit. |
 | Sprinting / knockback | Sprinting increases travel speed; sprint-attacks add knockback and end the sprint. Knockback changes spacing and can move either player into/out of range. | Sprint only while pursuing; the next spacing plan reacts to the new distance. No precise sprint-reset timing or velocity prediction. |
-| Shields / armor / healing | Shields block many frontal attacks after a raise delay, but axes can disable them. Armor, toughness and protection enchantments reduce damage; food and golden apples have use times and item effects. | Uses an offhand shield only against a nearby non-axe threat at low health; can eat hotbar golden apples. No armor swap, potion or totem logic. |
+| Shields / armor / healing | Shields block many frontal attacks after a raise delay, but axes can disable them. Armor, toughness and protection enchantments reduce damage; food, golden apples, and potions have use times and item effects. | Uses an offhand shield only against a nearby non-axe threat at low health; can eat hotbar golden apples/regular food and drink selected beneficial potions. No armor swap or totem logic; splash/lingering potions are not thrown. |
 | Strafing / opponent tracking | Lateral movement changes the opponent's view and attack alignment; repeating the same direction is predictable. | Alternates circle direction and weakly counters an observed lateral tendency. It does not model human reaction or network latency. |
 | Projectiles | Bow/crossbow/projectile attacks require projectile-specific launch, travel-time, gravity and target-motion handling; an aim-at-current-position rule is not sufficient. | Not implemented; lateral movement is incidental, not a deliberate projectile dodge. |
-| Terrain / elevation / hazards | Obstacles, ledges, water, fire, fall risk, uneven ground and vertical separation affect reach, movement and survival. | Only notices horizontal collision for a side-change/recovery jump. No pathfinding, edge avoidance, hazard map, or deliberate high-ground planner. |
-| PvP styles | Sword/axe melee, shield play, ranged, potions, pearl use and crystal-style combat have different timing, item and risk rules. Java combat is not Bedrock combat. | Only sword/axe melee is implemented. Other styles are extension points, not hidden or partially working modes. |
+| Terrain / elevation / hazards | Obstacles, ledges, water, fire, fall risk, uneven ground and vertical separation affect reach, movement and survival. | Detects local fire/lava/magma and cobweb hazards and chooses an escape direction; can try Fire Resistance, water-bucket placement, or cobweb attacks. No pathfinding, edge avoidance, hazard map, or deliberate high-ground planner. |
+| PvP styles | Sword/axe melee, shield play, ranged, potions, pearl use and crystal-style combat have different timing, item and risk rules. Java combat is not Bedrock combat. | Sword/axe melee remains the only combat profile. A few drinkable potion and hazard-recovery actions are item support, not full potion PvP; other styles remain extension points. |
 
 The numbers above describe ordinary vanilla Java item/mechanic references, not a promise for a custom server. The official 26.3 notes do not announce a combat-system rewrite; item components, attributes, plugins/mods, datapacks, and server rules can still alter the outcome.
 
@@ -120,10 +121,10 @@ The numbers above describe ordinary vanilla Java item/mechanic references, not a
 |---|---|---|---|
 | Lateral strafe / circle | Close-range tracking, reducing a straight-line approach, and forcing the opponent to keep adjusting aim. | A fixed direction becomes predictable; circling into blocks or edges can be worse than a straight retreat. | Alternate the side on a timer and bias toward the side opposite a detected opponent orbit; collision recovery flips the side. |
 | Sprint pursuit | Closing an open gap or catching a retreating target. | Consumes hunger/saturation; sprint-attacks trade damage timing for knockback and cancel sprint. | Sprint only while outside the preferred-distance band, not as a permanent close-range input. |
-| Spacing / retreat | Staying near the useful melee band; retreat can buy time for food or prevent a low-health trade. | Backpedaling can lose pressure or walk off an edge; there is no edge detector yet. | Advance when too far, back up when crowded, and retreat while healing/critically low. |
-| Jump / crit positioning | A properly timed falling hit can be a critical in Java; jumps can also clear a small obstruction. | Jumping at the wrong phase is not a crit, predictable hopping is easy to read, and low ceilings/ledges can punish it. | Optional coarse jump assist and obstacle-recovery jump only; no fall-arc attack scheduler. |
+| Spacing / retreat | Staying near the useful melee band; retreat can buy time for food or prevent a low-health trade. | Backpedaling can lose pressure or walk off an edge; there is no edge detector yet. | Advance when too far, back up when crowded, and retreat while consuming items or when critically low. |
+| Jump / crit positioning | A properly timed falling hit can be a critical in Java; jumps can also clear a small obstruction. | Jumping at the wrong phase is not a crit, predictable hopping is easy to read, and low ceilings/ledges can punish it. | Optional coarse jump assist; falling-hit timing can wait through ascent, but does not start jumps or model every critical-hit condition. |
 | Knockback response | Re-acquiring range after a hit, especially if pushed away from the target. | The same knockback can push a player toward hazards or break line of sight; latency affects observed positions. | Recompute spacing from the next client observation; no momentum or server-latency model. |
-| Terrain / elevation | Cover can break projectile line-of-sight; high ground can improve visibility and change vertical aim/reach. | Chasing blindly around corners, water/fire/fall hazards, and confined spaces requires path and hazard planning. | Only reacts to horizontal collision; terrain routing and hazard avoidance are future work. |
+| Terrain / elevation | Cover can break projectile line-of-sight; high ground can improve visibility and change vertical aim/reach. | Chasing blindly around corners, water/fire/fall hazards, and confined spaces requires path and hazard planning. | Local heat/cobweb escape checks are implemented, but terrain routing and ledge avoidance are still future work. |
 | Projectile dodge | Irregular lateral changes can make a shot harder to lead. | A fixed circle is still predictable; proper dodging needs projectile tracking and travel-time prediction. | No projectile recognition or deliberate dodge yet. |
 
 Java's modern attack cooldown dates from post-1.8 combat and differs from Bedrock's combat rules. 26.3 also changes input handling to SDL3, but its official release notes do not describe a PvP combat rewrite. The mod targets only Java 26.3 and does not attempt to auto-detect custom “1.8-style” server rules.
@@ -149,11 +150,12 @@ Java's modern attack cooldown dates from post-1.8 combat and differs from Bedroc
 2. `PvpAiConfig` loads/saves the properties file and validates values.
 3. `ClientPerception` selects a target from client-rendered player entities.
 4. `OpponentModel` tracks short-term distance and lateral movement tendencies.
-5. `MovementPlanner` produces pursuit, spacing, strafe, sprint, and recovery decisions.
-6. `MeleeCombatController` handles hotbar weapons, shield/food decisions, cooldown checks, and the vanilla attack-key click.
-7. `PvpAiController` coordinates the modules, smooths aim, applies controls, and releases inputs on unsafe/error states; `PvpAiSettingsScreen` exposes configuration.
+5. `HazardAssessment` detects local fire/lava/heat and cobweb conditions and proposes a short escape vector.
+6. `MovementPlanner` produces pursuit, spacing, strafe, sprint, and recovery decisions.
+7. `MeleeCombatController` handles hotbar weapons, food, supported drinkable potions, shield, water-bucket/cobweb recovery, attack timing, and the vanilla attack-key click.
+8. `PvpAiController` coordinates the modules, assesses hazards even when no opponent is visible, smooths aim, applies controls, and releases inputs on unsafe/error states; `PvpAiSettingsScreen` exposes configuration.
 
-The planner is a priority-ordered threshold state machine: safety/pause, target search, heal/retreat, shield, then pursue/space/circle and obstacle recovery. Safety gates win over combat actions. This is easier to inspect and tune than reinforcement learning without a resettable, version-exact training arena and measured data. No language model or reinforcement-learning model is used in the tick loop. A future learned policy should propose high-level actions offline; timing-sensitive aim, collision, and input control should remain in the game-side controller.
+The planner is a priority-ordered threshold state machine: safety/pause, local hazard escape, target search, emergency consumables/cobweb recovery, healing/food, shield, then pursue/space/circle and obstacle recovery. Safety gates win over combat actions. This is easier to inspect and tune than reinforcement learning without a resettable, version-exact training arena and measured data. No language model or reinforcement-learning model is used in the tick loop. A future learned policy should propose high-level actions offline; timing-sensitive aim, collision, and input control should remain in the game-side controller.
 
 ## Adding more PvP styles
 
@@ -164,7 +166,7 @@ Keep each style behind a `CombatProfile`/strategy interface that consumes a shar
 3. Validate item components, attack range, cooldowns, and use timing for the exact target version.
 4. Add isolated arena scenarios and compare against the sword/axe baseline before enabling the profile by default.
 
-Suggested order: shield/food refinements, ranged bow/crossbow, throwable/projectile dodging, potion use, then specialized crystal or other server-specific styles. These are roadmap items, not current features.
+Suggested order: refine item selection and hazard recovery, add ranged bow/crossbow and projectile dodging, then consider splash/lingering potion throws and specialized crystal or other server-specific styles. Those additions are roadmap items, not current features.
 
 ## Training and evaluation plan
 

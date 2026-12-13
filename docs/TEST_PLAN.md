@@ -4,7 +4,7 @@ This is a repeatable **manual gameplay plan**, not a report of completed Minecra
 
 ## Automated checks
 
-`CombatKitTest` checks that representative inventory-signal snapshots resolve to the expected heuristic labels (sword, axe/shield, UHC-like, potion, SMP-like, crystal, mace, ranged, and unarmed) and that only the sword/axe labels are described as dedicated strategies. These tests do **not** load a Minecraft client, inspect a real inventory, test escape movement, or prove a kit label is correct for a server.
+`CombatKitTest` checks that representative inventory-signal snapshots resolve to the expected heuristic labels (sword, axe/shield, UHC-like, potion, SMP-like, crystal, mace, ranged, and unarmed) and that only the sword/axe labels are described as dedicated strategies. `TotemPolicyTest` checks the inclusive 3-health-point threshold, the requirement that both food and shields be absent for the inventory fallback, and the low-health shield replacement gate. These tests do **not** load a Minecraft client, inspect a real inventory, test swap-key behavior or escape movement, or prove a kit label is correct for a server.
 
 ## Arena setup and measurements
 

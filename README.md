@@ -121,7 +121,7 @@ The controller is a priority state machine (pause/permission → immediate hazar
 
 ## Repeatable testing
 
-The repository contains classifier unit tests and a manual arena drill plan in [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md). CI's `build` runs the tests and compiles the jar. **No Minecraft launch, PvP match, escape drill, win rate, survival time, hit rate, latency test, or performance measurement has yet been run.** Compilation and unit tests do not establish gameplay correctness.
+The repository contains kit-recognition and Totem-policy unit tests, plus a manual arena drill plan in [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md). CI's `build` runs the tests and compiles the jar. **No Minecraft launch, PvP match, escape drill, win rate, survival time, hit rate, latency test, or performance measurement has yet been run.** Compilation and unit tests do not establish gameplay correctness.
 
 ## Research sources
 

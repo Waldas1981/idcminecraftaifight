@@ -295,7 +295,7 @@ final class MeleeCombatController {
                 || stack.is(Items.POISONOUS_POTATO)
                 || stack.is(Items.SUSPICIOUS_STEW)
                 || stack.is(Items.PUFFERFISH)
-                || stack.is(Items.RAW_CHICKEN)
+                || stack.is(Items.CHICKEN)
                 || stack.is(Items.ROTTEN_FLESH)
                 || stack.is(Items.SPIDER_EYE);
     }

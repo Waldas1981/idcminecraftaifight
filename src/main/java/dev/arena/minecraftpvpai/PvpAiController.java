@@ -104,7 +104,7 @@ public final class PvpAiController {
 
         if (hazard.needsEscape() || targetChanged || this.ticks >= this.nextDecisionTick) {
             boolean waterAllowed = !client.level.environmentAttributes().getValue(
-                    EnvironmentAttributes.WATER_EVAPORATES_GAMEPLAY, self.blockPosition());
+                    EnvironmentAttributes.WATER_EVAPORATES, self.blockPosition());
             this.combatPlan = this.combatController.plan(self, target, distance, this.ticks,
                     hazard, waterAllowed);
             this.movementPlan = this.movementPlanner.plan(self, target, distance, this.opponentModel,

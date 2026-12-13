@@ -1,6 +1,6 @@
 # Minecraft PvP AI (Fabric client mod)
 
-A first runnable project for **Minecraft: Java Edition 26.3**, Fabric, and Java 25+. The current implementation is a **client-side sword/axe PvP practice controller**. Press **`[`** in-game to open the settings screen. Enable **Autonomous AI** there; once the screen is closed, the mod takes over aiming and vanilla movement/attack/use key mappings so no keyboard input is needed during the fight.
+A **Fabric client mod** for **Minecraft: Java Edition 26.3** and Java 25+. It provides a configurable **sword/axe PvP practice controller**. Press **`[`** in-game to open the settings screen. Enable **Autonomous AI** there; once the screen is closed, the mod takes over aiming and vanilla movement/attack/use key mappings so no keyboard input is needed during the fight. A prebuilt, versioned `.jar` is available from the [v0.2.0+26.3 release](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.2.0%2B26.3).
 
 > **Use only where automation is permitted.** The AI is off by default, and automation on remote servers is separately off by default. The setting is an explicit opt-in; it does not bypass server rules or anti-cheat. Test first in a local practice world or a server that has authorized bots.
 
@@ -16,22 +16,27 @@ A first runnable project for **Minecraft: Java Edition 26.3**, Fabric, and Java 
 
 The project uses the named Minecraft classes used by Fabric's 26.3 API sources; it intentionally does not add a Yarn mappings dependency. Minecraft 26.3 moved input handling to SDL3, so the settings key uses the 26.3 SDL3 scancode for `[` rather than depending on GLFW key constants. It is not a Bedrock mod and is not advertised as compatible with 26.4 or other Minecraft versions.
 
-## Build, install, and launch
+## Install the Fabric mod (.jar)
 
-1. Install a Java 25 JDK and Minecraft Java Edition 26.3.
-2. Install the Fabric client profile for 26.3 with Fabric Loader 0.20.1 or newer.
-3. Put Fabric API `0.169.0+26.3` in the same instance's `mods` folder.
-4. From this project directory, build the mod:
+1. Install a Minecraft Java Edition **26.3** Fabric client profile with Fabric Loader **0.20.1+**.
+2. Install Fabric API **0.169.0+26.3** into that profile's `mods` folder.
+3. Download **`minecraft-pvp-ai-0.2.0.jar`** from the [v0.2.0+26.3 GitHub release](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.2.0%2B26.3).
+4. Put the downloaded mod jar in the same profile's `mods` folder. Do not unzip it; leave the Fabric API jar alongside it.
+5. Launch the 26.3 Fabric profile. In a world, press **`[`**. Configure the AI and turn **Autonomous AI** on, then close the screen. Press `[` again or reopen the settings and turn it off to stop.
 
-   ```sh
-   ./gradlew build
-   ```
+The AI and remote-server automation are both off by default. Use automation only where it is permitted; the mod does not bypass server rules or anti-cheat.
 
-   On Windows use `gradlew.bat build`. Gradle downloads the game and build dependencies on the first build.
-5. Copy `build/libs/minecraft-pvp-ai-0.1.0.jar` into that Fabric instance's `mods` folder. Keep the matching Fabric API jar installed.
-6. Launch the 26.3 Fabric profile. In a world, press **`[`**. Configure the AI, turn **Autonomous AI** on, then close the screen. Press `[` again or reopen the settings and turn it off to stop.
+### Build from source
 
-For a development client, Loom normally provides `./gradlew runClient`. The config is stored at `.minecraft/config/minecraft-pvp-ai.properties` (or the active launcher's equivalent config directory). The settings screen saves changes immediately.
+To build instead of downloading the release jar, install a Java 25 JDK and run:
+
+```sh
+./gradlew build
+```
+
+On Windows use `gradlew.bat build`. Gradle downloads the game and build dependencies on the first build. The Fabric mod jar is `build/libs/minecraft-pvp-ai-0.2.0.jar`. For a development client, Loom normally provides `./gradlew runClient`.
+
+The config is stored at `.minecraft/config/minecraft-pvp-ai.properties` (or the active launcher's equivalent config directory). The settings screen saves changes immediately.
 
 ## Source tree
 

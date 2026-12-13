@@ -49,6 +49,7 @@ public final class PvpAiConfig {
     public static int eatAtFoodLevel = 14;
     public static boolean autoUsePotions = true;
     public static boolean autoUseWaterBucket = true;
+    public static boolean autoPlaceCobwebs = true;
     public static boolean preferFallingHits = true;
     public static boolean autoShield = true;
     public static boolean autoEquipTotem = true;
@@ -87,6 +88,7 @@ public final class PvpAiConfig {
             eatAtFoodLevel = clamp(readInt(properties, "eatAtFoodLevel", 14), 6, 19);
             autoUsePotions = readBoolean(properties, "autoUsePotions", true);
             autoUseWaterBucket = readBoolean(properties, "autoUseWaterBucket", true);
+            autoPlaceCobwebs = readBoolean(properties, "autoPlaceCobwebs", true);
             preferFallingHits = readBoolean(properties, "preferFallingHits", true);
             autoShield = readBoolean(properties, "autoShield", true);
             autoEquipTotem = readBoolean(properties, "autoEquipTotem", true);
@@ -120,6 +122,7 @@ public final class PvpAiConfig {
         properties.setProperty("eatAtFoodLevel", Integer.toString(eatAtFoodLevel));
         properties.setProperty("autoUsePotions", Boolean.toString(autoUsePotions));
         properties.setProperty("autoUseWaterBucket", Boolean.toString(autoUseWaterBucket));
+        properties.setProperty("autoPlaceCobwebs", Boolean.toString(autoPlaceCobwebs));
         properties.setProperty("preferFallingHits", Boolean.toString(preferFallingHits));
         properties.setProperty("autoShield", Boolean.toString(autoShield));
         properties.setProperty("autoEquipTotem", Boolean.toString(autoEquipTotem));
@@ -157,6 +160,7 @@ public final class PvpAiConfig {
         autoEatFood = true;
         autoUsePotions = inventory.potionCount() > 0;
         autoUseWaterBucket = inventory.waterBucketCount() > 0;
+        autoPlaceCobwebs = inventory.hasCobwebInHotbar();
         preferFallingHits = true;
         autoShield = inventory.offhandShield();
         autoEquipTotem = true;

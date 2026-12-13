@@ -74,7 +74,7 @@ public final class PvpAiSettingsScreen extends Screen {
                 .pos(contentLeft, actionY + 26).size(contentWidth, 20).build());
 
         int startY = Math.max(118, Math.min(129, this.height - 350));
-        int rowStep = Math.min(23, Math.max(15, (this.height - startY - 77) / 11));
+        int rowStep = Math.min(23, Math.max(15, (this.height - startY - 77) / 12));
         int rowHeight = Math.max(14, Math.min(21, rowStep - 2));
         int columnWidth = (contentWidth - gap) / 2;
         int right = contentLeft + columnWidth + gap;
@@ -118,13 +118,15 @@ public final class PvpAiSettingsScreen extends Screen {
                 () -> onOff(PvpAiConfig.autoUseWaterBucket), () -> PvpAiConfig.autoUseWaterBucket = !PvpAiConfig.autoUseWaterBucket);
         this.addSetting(right, startY + rowStep * 6, columnWidth, rowHeight, "Offhand shield response",
                 () -> onOff(PvpAiConfig.autoShield), () -> PvpAiConfig.autoShield = !PvpAiConfig.autoShield);
-        this.addSetting(right, startY + rowStep * 7, columnWidth, rowHeight, "Totem fallback (≤3 HP or neither food nor shield)",
+        this.addSetting(right, startY + rowStep * 7, columnWidth, rowHeight, "Totem fallback (current code rule)",
                 () -> onOff(PvpAiConfig.autoEquipTotem), () -> PvpAiConfig.autoEquipTotem = !PvpAiConfig.autoEquipTotem);
-        this.addSetting(right, startY + rowStep * 8, columnWidth, rowHeight, "Approach useful drops when safe",
+        this.addSetting(right, startY + rowStep * 8, columnWidth, rowHeight, "Place cobweb at visible opponent",
+                () -> onOff(PvpAiConfig.autoPlaceCobwebs), () -> PvpAiConfig.autoPlaceCobwebs = !PvpAiConfig.autoPlaceCobwebs);
+        this.addSetting(right, startY + rowStep * 9, columnWidth, rowHeight, "Approach useful drops when safe",
                 () -> onOff(PvpAiConfig.autoPickupItems), () -> PvpAiConfig.autoPickupItems = !PvpAiConfig.autoPickupItems);
-        this.addSetting(right, startY + rowStep * 9, columnWidth, rowHeight, "Allow remote-server AI",
+        this.addSetting(right, startY + rowStep * 10, columnWidth, rowHeight, "Allow remote-server AI",
                 () -> onOff(PvpAiConfig.allowRemoteAutomation), () -> PvpAiConfig.allowRemoteAutomation = !PvpAiConfig.allowRemoteAutomation);
-        this.addSetting(right, startY + rowStep * 10, columnWidth, rowHeight, "Debug HUD and decision logs",
+        this.addSetting(right, startY + rowStep * 11, columnWidth, rowHeight, "Debug HUD and decision logs",
                 () -> onOff(PvpAiConfig.debugHud && PvpAiConfig.decisionLogging), () -> {
                     boolean enabled = !(PvpAiConfig.debugHud && PvpAiConfig.decisionLogging);
                     PvpAiConfig.debugHud = enabled;

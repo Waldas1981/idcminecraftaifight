@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
@@ -16,15 +18,21 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** Hotbar-only combat, consumables, shield timing, totem hand swaps, and melee attack decisions. */
+/** Hotbar combat, consumables, shield timing, cobweb placement, Totem swaps, and melee decisions. */
 final class MeleeCombatController {
     private static final double MELEE_RANGE = 3.0D;
     private static final double FULL_ATTACK_COOLDOWN_THRESHOLD = 0.92D;
     private long nextHealTick;
     private long healUntilTick;
     private long nextTotemAttemptTick;
+    private long nextCobwebAttemptTick;
     private long potionUntilTick;
     private long foodUntilTick;
     private String potionAction = "Drinking a potion";
@@ -35,7 +43,16 @@ final class MeleeCombatController {
 
     record Plan(boolean useItem, boolean healing, boolean eatingFood, boolean drinkingPotion,
                 boolean blockingWithShield, boolean placingWater, boolean breakingCobweb,
-                boolean consumingItem, boolean hasMeleeWeapon, String action) {
+                boolean consumingItem, boolean hasMeleeWeapon, String action,
+                boolean placingCobweb, int cobwebHotbarSlot) {
+        Plan(boolean useItem, boolean healing, boolean eatingFood, boolean drinkingPotion,
+             boolean blockingWithShield, boolean placingWater, boolean breakingCobweb,
+             boolean consumingItem, boolean hasMeleeWeapon, String action) {
+            this(useItem, healing, eatingFood, drinkingPotion, blockingWithShield,
+                    placingWater, breakingCobweb, consumingItem, hasMeleeWeapon, action,
+                    false, -1);
+        }
+
         static Plan idle() {
             return new Plan(false, false, false, false, false, false, false,
                     false, false, "Idle");
@@ -191,6 +208,26 @@ final class MeleeCombatController {
                 && distance <= 4.2D
                 && self.getHealth() <= 12.0F;
 
+        int cobwebSlot = findCobweb(inventory);
+        if (PvpAiConfig.autoPlaceCobwebs && cobwebSlot >= 0) {
+            BlockPos targetCell = BlockPos.containing(target.getX(), target.getY(), target.getZ());
+            BlockState targetCellState = client.level == null ? null : client.level.getBlockState(targetCell);
+            BlockPos supportPosition = targetCell.below();
+            BlockState supportState = client.level == null ? null : client.level.getBlockState(supportPosition);
+            boolean targetCellAir = targetCellState != null && targetCellState.isAir();
+            boolean sturdySupport = supportState != null && client.level != null
+                    && supportState.isFaceSturdy(client.level, supportPosition, Direction.UP);
+            BlockHitResult placementHit = this.cobwebPlacementHit(client, self, target);
+            if (CobwebPlacementPolicy.shouldAttempt(PvpAiConfig.autoPlaceCobwebs,
+                    self.getHealth() > 6.0F, cobwebSlot, self.hasLineOfSight(target),
+                    target.onGround(), targetCellAir, sturdySupport, placementHit != null,
+                    !targetCell.equals(self.blockPosition()), distance, tick, this.nextCobwebAttemptTick)) {
+                return new Plan(false, false, false, false, false, false, false,
+                        false, hasMeleeWeapon, "Placing a cobweb at the visible opponent's feet",
+                        true, cobwebSlot);
+            }
+        }
+
         String action;
         if (blocking) {
             action = "Blocking with offhand shield";
@@ -209,7 +246,8 @@ final class MeleeCombatController {
 
     boolean tryAttack(Minecraft client, Player self, Player target, double distance, Plan plan) {
         if (plan.useItem() || plan.consumingItem() || plan.placingWater() || plan.breakingCobweb()
-                || distance > MELEE_RANGE || !self.hasLineOfSight(target) || !plan.hasMeleeWeapon()) {
+                || plan.placingCobweb() || distance > MELEE_RANGE
+                || !self.hasLineOfSight(target) || !plan.hasMeleeWeapon()) {
             return false;
         }
         if (self.getAttackStrengthScale(0.5F) < FULL_ATTACK_COOLDOWN_THRESHOLD) return false;
@@ -231,6 +269,46 @@ final class MeleeCombatController {
         return true;
     }
 
+    BlockHitResult cobwebPlacementHit(Minecraft client, Player self, Player target) {
+        if (client.level == null || target == null || !target.isAlive() || target.isSpectator()
+                || !target.onGround() || !self.hasLineOfSight(target)) {
+            return null;
+        }
+        double distance = self.distanceTo(target);
+        if (!Double.isFinite(distance)
+                || distance < CobwebPlacementPolicy.MIN_TARGET_DISTANCE
+                || distance > CobwebPlacementPolicy.MAX_TARGET_DISTANCE) {
+            return null;
+        }
+
+        BlockPos targetCell = BlockPos.containing(target.getX(), target.getY(), target.getZ());
+        if (targetCell.equals(self.blockPosition()) || !client.level.getBlockState(targetCell).isAir()) {
+            return null;
+        }
+        BlockPos supportPosition = targetCell.below();
+        BlockState supportState = client.level.getBlockState(supportPosition);
+        if (!supportState.isFaceSturdy(client.level, supportPosition, Direction.UP)) return null;
+
+        Vec3 hitLocation = new Vec3(targetCell.getX() + 0.5D, targetCell.getY(), targetCell.getZ() + 0.5D);
+        if (self.getEyePosition().distanceToSqr(hitLocation) > 4.5D * 4.5D) return null;
+        HitResult lineTrace = client.level.clip(new ClipContext(self.getEyePosition(), hitLocation,
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, self));
+        if (!(lineTrace instanceof BlockHitResult blockHit)
+                || !blockHit.getBlockPos().equals(supportPosition)
+                || blockHit.getDirection() != Direction.UP) {
+            return null;
+        }
+        return new BlockHitResult(hitLocation, Direction.UP, supportPosition, false);
+    }
+
+    void noteCobwebAttempt(long tick) {
+        this.nextCobwebAttemptTick = tick + CobwebPlacementPolicy.RETRY_TICKS;
+    }
+
+    boolean cobwebAttemptReady(long tick) {
+        return tick >= this.nextCobwebAttemptTick;
+    }
+
     void reset() {
         this.nextHealTick = 0L;
         this.healUntilTick = 0L;
@@ -238,6 +316,7 @@ final class MeleeCombatController {
         this.foodUntilTick = 0L;
         this.potionAction = "Drinking a potion";
         this.nextTotemAttemptTick = 0L;
+        this.nextCobwebAttemptTick = 0L;
         this.totemSwapQueuedTick = 0L;
         this.totemSourceSlot = -1;
         this.selectedSlotBeforeTotemSwap = -1;
@@ -364,6 +443,13 @@ final class MeleeCombatController {
     private static int findWaterBucket(Inventory inventory) {
         for (int slot = 0; slot < 9; slot++) {
             if (inventory.getItem(slot).is(Items.WATER_BUCKET)) return slot;
+        }
+        return -1;
+    }
+
+    private static int findCobweb(Inventory inventory) {
+        for (int slot = 0; slot < 9; slot++) {
+            if (inventory.getItem(slot).is(Items.COBWEB)) return slot;
         }
         return -1;
     }

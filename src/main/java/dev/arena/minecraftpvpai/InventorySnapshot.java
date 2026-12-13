@@ -140,6 +140,11 @@ record InventorySnapshot(
         return this.totemCount > 0;
     }
 
+    boolean hasCobwebInHotbar() {
+        return this.slotContents.stream().anyMatch(slot -> slot.slot() < HOTBAR_SIZE
+                && slot.itemId().equals("minecraft:cobweb"));
+    }
+
     boolean hasOpenMainSlot() {
         return this.freeMainSlots > 0;
     }

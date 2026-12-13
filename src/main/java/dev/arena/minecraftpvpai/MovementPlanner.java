@@ -28,7 +28,8 @@ final class MovementPlanner {
                 + (opponentModel.appearsAggressive() ? 0.25D : 0.0D);
         boolean criticalRetreat = self.getHealth() <= 6.0F;
         boolean retreat = combatPlan.consumingItem() || combatPlan.blockingWithShield() || criticalRetreat;
-        boolean unarmed = !combatPlan.hasMeleeWeapon() && !combatPlan.consumingItem();
+        boolean unarmed = !combatPlan.hasMeleeWeapon() && !combatPlan.consumingItem()
+                && !combatPlan.placingCobweb();
 
         boolean forward = !retreat && !unarmed && distance > desiredDistance + 0.35D;
         boolean backward = retreat || unarmed || distance < desiredDistance - 0.50D;
@@ -59,6 +60,8 @@ final class MovementPlanner {
         String action;
         if (combatPlan.action().startsWith("Equipping totem")) {
             action = combatPlan.action();
+        } else if (combatPlan.placingCobweb()) {
+            action = "Setting up a visible cobweb placement";
         } else if (combatPlan.healing()) {
             action = "Healing only at a safer gap";
         } else if (combatPlan.eatingFood()) {

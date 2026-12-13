@@ -10,9 +10,12 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -153,16 +156,22 @@ public final class PvpAiController {
             this.nextDecisionTick = this.ticks + delayTicks;
         }
 
+        BlockHitResult cobwebPlacementHit = this.combatPlan.placingCobweb() && target != null
+                ? this.combatController.cobwebPlacementHit(client, self, target) : null;
         if (this.combatPlan.breakingCobweb() && hazard.cobwebPosition() != null) {
             var cobweb = hazard.cobwebPosition();
             this.aimAtPosition(self, new Vec3(cobweb.getX() + 0.5D, cobweb.getY() + 0.5D, cobweb.getZ() + 0.5D));
         } else if (this.combatPlan.placingWater()) {
             this.aimAtPosition(self, this.waterAimPoint(self, hazard));
+        } else if (cobwebPlacementHit != null) {
+            this.aimAtPosition(self, cobwebPlacementHit.getLocation());
         } else if (target != null) {
             this.aimAtPosition(self, this.opponentModel.predictedAimPosition(target));
         }
 
         this.manualMovementOverride = this.applyInputs(client, self, hazard);
+        boolean cobwebUseQueued = this.combatPlan.placingCobweb()
+                && this.tryPlaceCobweb(client, self, cobwebPlacementHit, this.combatPlan.cobwebHotbarSlot());
         boolean attacked = target != null
                 && this.combatController.tryAttack(client, self, target, distance, this.combatPlan);
         if (attacked) this.movementPlanner.noteAttackQueued(this.ticks);
@@ -183,9 +192,14 @@ public final class PvpAiController {
         if (attacked) {
             this.updateStatus("Attack queued for " + targetName);
         } else {
-            String action = hazard.needsEscape() || this.combatPlan.action().equals("Combat ready")
-                    ? this.movementPlan.action()
-                    : this.combatPlan.action();
+            String action;
+            if (cobwebUseQueued) {
+                action = "Cobweb placement request sent; server result is not confirmed";
+            } else if (hazard.needsEscape() || this.combatPlan.action().equals("Combat ready")) {
+                action = this.movementPlan.action();
+            } else {
+                action = this.combatPlan.action();
+            }
             this.updateStatus(action + " | opponent: " + this.opponentModel.tendency());
         }
         this.detailLine = String.format(Locale.ROOT, "Kit: %s | target %.1f blocks | HP %.1f | %s",
@@ -207,6 +221,26 @@ public final class PvpAiController {
         float pitchDelta = desiredPitch - self.getXRot();
         self.setYRot(self.getYRot() + Mth.clamp(yawDelta, -turnLimit, turnLimit));
         self.setXRot(Mth.clamp(self.getXRot() + Mth.clamp(pitchDelta, -turnLimit * 0.75F, turnLimit * 0.75F), -90.0F, 90.0F));
+    }
+
+    private boolean tryPlaceCobweb(Minecraft client, Player self, BlockHitResult placementHit, int hotbarSlot) {
+        if (placementHit == null || client.gameMode == null || hotbarSlot < 0 || hotbarSlot >= 9
+                || !this.combatController.cobwebAttemptReady(this.ticks)
+                || !this.isFacing(self, placementHit.getLocation())) {
+            return false;
+        }
+        var inventory = self.getInventory();
+        if (!inventory.getItem(hotbarSlot).is(Items.COBWEB)) return false;
+
+        int previousSlot = inventory.getSelectedSlot();
+        inventory.setSelectedSlot(hotbarSlot);
+        try {
+            client.gameMode.useItemOn(self, InteractionHand.MAIN_HAND, placementHit);
+            this.combatController.noteCobwebAttempt(this.ticks);
+            return true;
+        } finally {
+            if (inventory.getSelectedSlot() == hotbarSlot) inventory.setSelectedSlot(previousSlot);
+        }
     }
 
     private Vec3 waterAimPoint(Player self, HazardAssessment hazard) {

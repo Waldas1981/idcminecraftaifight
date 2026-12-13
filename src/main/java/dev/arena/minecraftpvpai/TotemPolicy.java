@@ -7,7 +7,7 @@ final class TotemPolicy {
     private TotemPolicy() {
     }
 
-    /** Trigger at three health points or less, or if both food and shields are absent. */
+    /** Current code policy: health <= 3.0 game units, or both food and shields are absent. */
     static boolean shouldEquip(double health, boolean hasFood, boolean hasShield) {
         return health <= LOW_HEALTH_THRESHOLD || (!hasFood && !hasShield);
     }

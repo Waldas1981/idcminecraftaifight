@@ -42,6 +42,11 @@ jobs:
               tail -n 100 build-output.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              echo "::error title=Gradle build output::$line"
+            done < <(tail -n 60 build-output.log)
           fi
           exit "$build_status"
 

@@ -224,7 +224,8 @@ public final class PvpAiController {
     }
 
     private boolean tryPlaceCobweb(Minecraft client, Player self, BlockHitResult placementHit, int hotbarSlot) {
-        if (placementHit == null || client.gameMode == null || hotbarSlot < 0 || hotbarSlot >= 9
+        if (placementHit == null || client.player == null || client.gameMode == null
+                || hotbarSlot < 0 || hotbarSlot >= 9
                 || !this.combatController.cobwebAttemptReady(this.ticks)
                 || !this.isFacing(self, placementHit.getLocation())) {
             return false;
@@ -235,7 +236,7 @@ public final class PvpAiController {
         int previousSlot = inventory.getSelectedSlot();
         inventory.setSelectedSlot(hotbarSlot);
         try {
-            client.gameMode.useItemOn(self, InteractionHand.MAIN_HAND, placementHit);
+            client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, placementHit);
             this.combatController.noteCobwebAttempt(this.ticks);
             return true;
         } finally {

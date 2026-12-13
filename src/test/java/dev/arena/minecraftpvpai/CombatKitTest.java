@@ -1,5 +1,7 @@
 package dev.arena.minecraftpvpai;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,12 +47,13 @@ final class CombatKitTest {
         InventorySnapshot raw = new InventorySnapshot(CombatKit.FIST, 0, 10, swords, axes,
                 bows, crossbows, maces, shields, totems, totemHotbarSlot, food, apples, potions,
                 blocks, cobwebs, water, lava, pearls, crystals, obsidian, 0, windCharges,
-                shields > 0);
+                shields > 0, List.of());
         return new InventorySnapshot(CombatKit.detect(raw), raw.occupiedSlots(), raw.freeMainSlots(),
                 raw.swordCount(), raw.axeCount(), raw.bowCount(), raw.crossbowCount(), raw.maceCount(),
                 raw.shieldCount(), raw.totemCount(), raw.totemHotbarSlot(), raw.foodCount(),
                 raw.goldenAppleCount(), raw.potionCount(), raw.blockStackCount(), raw.cobwebCount(),
                 raw.waterBucketCount(), raw.lavaBucketCount(), raw.enderPearlCount(), raw.endCrystalCount(),
-                raw.obsidianCount(), raw.respawnAnchorCount(), raw.windChargeCount(), raw.offhandShield());
+                raw.obsidianCount(), raw.respawnAnchorCount(), raw.windChargeCount(), raw.offhandShield(),
+                raw.slotContents());
     }
 }

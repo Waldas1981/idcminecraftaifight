@@ -1,6 +1,10 @@
 package dev.arena.minecraftpvpai;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -32,10 +36,19 @@ record InventorySnapshot(
         int obsidianCount,
         int respawnAnchorCount,
         int windChargeCount,
-        boolean offhandShield) {
+        boolean offhandShield,
+        List<SlotContent> slotContents) {
+
+    record SlotContent(int slot, String itemId, int count) {
+    }
+
+    InventorySnapshot {
+        slotContents = List.copyOf(slotContents);
+    }
 
     private static final int HOTBAR_SIZE = 9;
     private static final int MAIN_INVENTORY_SIZE = 36;
+    // 36 main slots + 4 armor slots + offhand; deliberately excludes 26.3 body/saddle slots.
     private static final int MAX_PLAYER_INVENTORY_SLOTS = 41;
 
     static InventorySnapshot scan(Player player) {
@@ -63,6 +76,7 @@ record InventorySnapshot(
         int obsidian = 0;
         int anchors = 0;
         int windCharges = 0;
+        List<SlotContent> slotContents = new ArrayList<>();
 
         for (int slot = 0; slot < size; slot++) {
             ItemStack stack = inventory.getItem(slot);
@@ -71,6 +85,8 @@ record InventorySnapshot(
                 continue;
             }
             occupied++;
+            slotContents.add(new SlotContent(slot,
+                    BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount()));
             if (isSword(stack)) swords++;
             if (isAxe(stack)) axes++;
             if (stack.is(Items.BOW)) bows++;
@@ -95,14 +111,16 @@ record InventorySnapshot(
             if (stack.is(Items.WIND_CHARGE)) windCharges++;
         }
 
-        boolean offhandShield = player.getOffhandItem().is(Items.SHIELD);
+        ItemStack offhand = player.getOffhandItem();
+        boolean offhandShield = offhand.is(Items.SHIELD);
         if (offhandShield && shields == 0) shields = 1;
-        if (player.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && totems == 0) totems = 1;
+        if (offhand.is(Items.TOTEM_OF_UNDYING) && totems == 0) totems = 1;
+        if (offhand.get(DataComponents.FOOD) != null && foods == 0) foods = 1;
         InventorySnapshot snapshot = new InventorySnapshot(
                 CombatKit.FIST, occupied, freeMain, swords, axes, bows, crossbows, maces,
                 shields, totems, totemHotbarSlot, foods, goldenApples, potions, blockStacks,
                 cobwebs, waterBuckets, lavaBuckets, pearls, crystals, obsidian, anchors,
-                windCharges, offhandShield);
+                windCharges, offhandShield, slotContents);
         return new InventorySnapshot(
                 CombatKit.detect(snapshot), snapshot.occupiedSlots(), snapshot.freeMainSlots(),
                 snapshot.swordCount(), snapshot.axeCount(), snapshot.bowCount(), snapshot.crossbowCount(),
@@ -110,7 +128,8 @@ record InventorySnapshot(
                 snapshot.foodCount(), snapshot.goldenAppleCount(), snapshot.potionCount(), snapshot.blockStackCount(),
                 snapshot.cobwebCount(), snapshot.waterBucketCount(), snapshot.lavaBucketCount(),
                 snapshot.enderPearlCount(), snapshot.endCrystalCount(), snapshot.obsidianCount(),
-                snapshot.respawnAnchorCount(), snapshot.windChargeCount(), snapshot.offhandShield());
+                snapshot.respawnAnchorCount(), snapshot.windChargeCount(), snapshot.offhandShield(),
+                snapshot.slotContents());
     }
 
     boolean hasFood() {

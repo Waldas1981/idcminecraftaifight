@@ -90,6 +90,12 @@ final class MeleeCombatController {
             return Plan.idle();
         }
 
+        String totemAction = this.maintainTotem(client, self, inventorySnapshot, tick);
+        if (totemAction != null) {
+            return new Plan(false, false, false, false, false, false, false,
+                    true, false, totemAction);
+        }
+
         boolean safeToPause = target == null || distance >= 5.0D
                 || (self.getOffhandItem().is(Items.SHIELD) && distance >= 3.8D
                 && !isAxe(target.getMainHandItem()) && !isAxe(target.getOffhandItem()));
@@ -114,12 +120,6 @@ final class MeleeCombatController {
         }
         this.potionUntilTick = 0L;
         this.foodUntilTick = 0L;
-
-        String totemAction = this.maintainTotem(client, self, inventorySnapshot, tick);
-        if (totemAction != null) {
-            return new Plan(false, false, false, false, false, false, false,
-                    true, false, totemAction);
-        }
 
         if (target == null) return Plan.idle();
 
@@ -267,10 +267,15 @@ final class MeleeCombatController {
             return "Totem swap was not confirmed; reassessing inventory";
         }
 
-        if (!PvpAiConfig.autoEquipTotem || tick < this.nextTotemAttemptTick
+        boolean lowHealth = TotemPolicy.mayReplaceOffhandShield(self.getHealth());
+        boolean hasFood = snapshot == null || snapshot.hasFood();
+        boolean hasShield = snapshot == null || snapshot.shieldCount() > 0;
+        boolean trigger = TotemPolicy.shouldEquip(self.getHealth(), hasFood, hasShield);
+        boolean offhandShield = self.getOffhandItem().is(Items.SHIELD);
+        if (!PvpAiConfig.autoEquipTotem || tick < this.nextTotemAttemptTick || !trigger
                 || self.getOffhandItem().is(Items.TOTEM_OF_UNDYING)
-                || self.getOffhandItem().is(Items.SHIELD)
-                || snapshot.totemHotbarSlot() < 0) {
+                || (offhandShield && !lowHealth)
+                || snapshot == null || snapshot.totemHotbarSlot() < 0) {
             return null;
         }
 

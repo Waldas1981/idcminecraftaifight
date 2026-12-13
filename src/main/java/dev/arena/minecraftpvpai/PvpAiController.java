@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.util.Mth;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -33,6 +34,7 @@ public final class PvpAiController {
     private MovementPlanner.Plan movementPlan = MovementPlanner.Plan.idle();
     private MeleeCombatController.Plan combatPlan = MeleeCombatController.Plan.idle();
     private InventorySnapshot inventorySnapshot;
+    private Screen lastObservedScreen;
     private boolean manualMovementOverride;
     private String statusLine = "Disabled";
     private String detailLine = "Press [ to open settings";
@@ -54,12 +56,17 @@ public final class PvpAiController {
 
     private void tickSafely(Minecraft client) {
         Player self = client.player;
-        if (self == null) {
+        Screen screen = client.gui.screen();
+        boolean screenOpened = screen != null && screen != this.lastObservedScreen;
+        this.lastObservedScreen = screen;
+        if (self == null || client.level == null) {
             this.inventorySnapshot = null;
             InventoryScanner.clear();
         }
-        if (self != null && (this.inventorySnapshot == null || this.ticks >= this.nextInventoryScanTick
-                || client.gui.screen() instanceof PvpAiSettingsScreen)) {
+        if (self != null && client.level != null
+                && (this.inventorySnapshot == null || this.ticks >= this.nextInventoryScanTick
+                || screenOpened || screen instanceof PvpAiSettingsScreen)) {
+            // Read PlayerInventory only; an open chest or other container screen is never scanned.
             this.inventorySnapshot = InventoryScanner.scan(self);
             this.nextInventoryScanTick = this.ticks + 10L;
         }
@@ -103,12 +110,17 @@ public final class PvpAiController {
         double distance = target == null ? Double.POSITIVE_INFINITY : self.distanceTo(target);
         UUID targetId = target == null ? null : target.getUUID();
         boolean targetChanged = !Objects.equals(this.lastTargetId, targetId);
-        ItemEntity drop = target == null && !hazard.needsEscape() && PvpAiConfig.autoPickupItems
-                && this.inventorySnapshot.hasOpenMainSlot()
+        boolean otherRenderedPlayer = this.perception.hasOtherRenderedPlayer(client, self);
+        ItemEntity drop = target == null && !otherRenderedPlayer && !hazard.needsEscape()
+                && PvpAiConfig.autoPickupItems && this.inventorySnapshot.hasOpenMainSlot()
                 ? this.perception.nearestUsefulDrop(client, self, this.inventorySnapshot) : null;
-        boolean totemTask = PvpAiConfig.autoEquipTotem && this.inventorySnapshot.totemHotbarSlot() >= 0
+        boolean totemLowHealth = TotemPolicy.mayReplaceOffhandShield(self.getHealth());
+        boolean totemTrigger = TotemPolicy.shouldEquip(self.getHealth(), this.inventorySnapshot.hasFood(),
+                this.inventorySnapshot.shieldCount() > 0);
+        boolean totemTask = PvpAiConfig.autoEquipTotem && totemTrigger
+                && this.inventorySnapshot.totemHotbarSlot() >= 0
                 && !self.getOffhandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING)
-                && !self.getOffhandItem().is(net.minecraft.world.item.Items.SHIELD);
+                && (!self.getOffhandItem().is(net.minecraft.world.item.Items.SHIELD) || totemLowHealth);
 
         if (target == null) {
             this.opponentModel.reset();

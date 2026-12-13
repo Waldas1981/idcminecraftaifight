@@ -116,7 +116,7 @@ public final class PvpAiSettingsScreen extends Screen {
                 () -> onOff(PvpAiConfig.autoUseWaterBucket), () -> PvpAiConfig.autoUseWaterBucket = !PvpAiConfig.autoUseWaterBucket);
         this.addSetting(right, startY + rowStep * 6, columnWidth, rowHeight, "Offhand shield response",
                 () -> onOff(PvpAiConfig.autoShield), () -> PvpAiConfig.autoShield = !PvpAiConfig.autoShield);
-        this.addSetting(right, startY + rowStep * 7, columnWidth, rowHeight, "Auto-equip hotbar totem",
+        this.addSetting(right, startY + rowStep * 7, columnWidth, rowHeight, "Totem fallback (≤3 HP or neither food nor shield)",
                 () -> onOff(PvpAiConfig.autoEquipTotem), () -> PvpAiConfig.autoEquipTotem = !PvpAiConfig.autoEquipTotem);
         this.addSetting(right, startY + rowStep * 8, columnWidth, rowHeight, "Approach useful drops when safe",
                 () -> onOff(PvpAiConfig.autoPickupItems), () -> PvpAiConfig.autoPickupItems = !PvpAiConfig.autoPickupItems);

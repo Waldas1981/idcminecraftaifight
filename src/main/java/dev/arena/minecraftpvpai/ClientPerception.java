@@ -27,12 +27,24 @@ final class ClientPerception {
         return closest;
     }
 
+    boolean hasOtherRenderedPlayer(Minecraft client, Player self) {
+        if (client.level == null) return false;
+        for (Entity entity : client.level.entitiesForRendering()) {
+            if (entity instanceof Player candidate && candidate != self
+                    && candidate.isAlive() && !candidate.isSpectator()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     ItemEntity nearestUsefulDrop(Minecraft client, Player self, InventorySnapshot inventory) {
         if (client.level == null || inventory == null || !inventory.hasOpenMainSlot()) return null;
         ItemEntity closest = null;
         double closestDistance = MAX_PICKUP_APPROACH_DISTANCE;
         for (Entity entity : client.level.entitiesForRendering()) {
             if (!(entity instanceof ItemEntity item) || !item.isAlive()
+                    || !self.hasLineOfSight(item)
                     || !InventorySnapshot.isUsefulPickup(item.getItem())) {
                 continue;
             }

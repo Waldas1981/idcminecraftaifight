@@ -234,8 +234,7 @@ public final class PvpAiController {
         boolean physicalRight = physicalKeyDown(client.options.keyRight);
         boolean physicalSprint = physicalKeyDown(client.options.keySprint);
         boolean physicalJump = physicalKeyDown(client.options.keyJump);
-        boolean manualOverride = PvpAiConfig.manualMovementPriority
-                && (physicalUp || physicalDown || physicalLeft || physicalRight || physicalSprint || physicalJump);
+        boolean manualOverride = physicalUp || physicalDown || physicalLeft || physicalRight || physicalSprint || physicalJump;
 
         if (manualOverride) {
             client.options.keyUp.setDown(physicalUp);

@@ -42,7 +42,6 @@ public final class PvpAiConfig {
     public static boolean autoSprint = true;
     public static boolean jumpAssist = false;
     public static boolean sprintReset = false;
-    public static boolean manualMovementPriority = true;
     public static boolean autoSelectWeapon = true;
     public static boolean autoHeal = true;
     public static double healAtHealth = 8.0D;
@@ -81,7 +80,6 @@ public final class PvpAiConfig {
             autoSprint = readBoolean(properties, "autoSprint", true);
             jumpAssist = readBoolean(properties, "jumpAssist", false);
             sprintReset = readBoolean(properties, "sprintReset", false);
-            manualMovementPriority = readBoolean(properties, "manualMovementPriority", true);
             autoSelectWeapon = readBoolean(properties, "autoSelectWeapon", true);
             autoHeal = readBoolean(properties, "autoHeal", true);
             healAtHealth = clamp(readDouble(properties, "healAtHealth", 8.0D), 2.0D, 18.0D);
@@ -115,7 +113,6 @@ public final class PvpAiConfig {
         properties.setProperty("autoSprint", Boolean.toString(autoSprint));
         properties.setProperty("jumpAssist", Boolean.toString(jumpAssist));
         properties.setProperty("sprintReset", Boolean.toString(sprintReset));
-        properties.setProperty("manualMovementPriority", Boolean.toString(manualMovementPriority));
         properties.setProperty("autoSelectWeapon", Boolean.toString(autoSelectWeapon));
         properties.setProperty("autoHeal", Boolean.toString(autoHeal));
         properties.setProperty("healAtHealth", Double.toString(healAtHealth));
@@ -155,7 +152,6 @@ public final class PvpAiConfig {
         autoSprint = true;
         jumpAssist = false;
         sprintReset = false;
-        manualMovementPriority = true;
         autoSelectWeapon = true;
         autoHeal = true;
         autoEatFood = true;

@@ -94,12 +94,14 @@ public final class PvpAiSettingsScreen extends Screen {
                 () -> onOff(PvpAiConfig.jumpAssist), () -> PvpAiConfig.jumpAssist = !PvpAiConfig.jumpAssist);
         this.addSetting(contentLeft, startY + rowStep * 6, columnWidth, rowHeight, "Optional W-tap sprint reset",
                 () -> onOff(PvpAiConfig.sprintReset), () -> PvpAiConfig.sprintReset = !PvpAiConfig.sprintReset);
-        this.addSetting(contentLeft, startY + rowStep * 7, columnWidth, rowHeight, "Manual movement wins",
-                () -> onOff(PvpAiConfig.manualMovementPriority), () -> PvpAiConfig.manualMovementPriority = !PvpAiConfig.manualMovementPriority);
-        this.addSetting(contentLeft, startY + rowStep * 8, columnWidth, rowHeight, "Auto-select sword / axe",
+        this.addSetting(contentLeft, startY + rowStep * 7, columnWidth, rowHeight, "Auto-select sword / axe",
                 () -> onOff(PvpAiConfig.autoSelectWeapon), () -> PvpAiConfig.autoSelectWeapon = !PvpAiConfig.autoSelectWeapon);
-        this.addSetting(contentLeft, startY + rowStep * 9, columnWidth, rowHeight, "Time falling hits",
+        this.addSetting(contentLeft, startY + rowStep * 8, columnWidth, rowHeight, "Time falling hits",
                 () -> onOff(PvpAiConfig.preferFallingHits), () -> PvpAiConfig.preferFallingHits = !PvpAiConfig.preferFallingHits);
+        this.addFixedSetting(contentLeft, startY + rowStep * 9, columnWidth, rowHeight,
+                "Movement input", "ALWAYS WINS");
+        this.addFixedSetting(contentLeft, startY + rowStep * 10, columnWidth, rowHeight,
+                "Stop key", "F8");
 
         this.addSetting(right, startY, columnWidth, rowHeight, "Safe-gap healing",
                 () -> onOff(PvpAiConfig.autoHeal), () -> PvpAiConfig.autoHeal = !PvpAiConfig.autoHeal);
@@ -144,6 +146,13 @@ public final class PvpAiSettingsScreen extends Screen {
         this.addRenderableWidget(button);
     }
 
+    private void addFixedSetting(int x, int y, int width, int height, String label, String value) {
+        Button button = Button.builder(settingMessage(label, value), widget -> {})
+                .pos(x, y).size(width, height).build();
+        button.active = false;
+        this.addRenderableWidget(button);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         this.extractBackground(graphics, mouseX, mouseY, delta);
@@ -158,13 +167,13 @@ public final class PvpAiSettingsScreen extends Screen {
         Minecraft client = Minecraft.getInstance();
         String connection = client.player == null ? "No world" : (client.isLocalServer() ? "Local world" : "Remote server");
         String state = PvpAiConfig.enabled ? "AI ON" : "AI OFF";
-        graphics.centeredText(this.font, state + "  |  " + connection + "  |  manual movement priority " + onOff(PvpAiConfig.manualMovementPriority),
+        graphics.centeredText(this.font, state + "  |  " + connection + "  |  manual movement ALWAYS wins",
                 this.width / 2, 39, PvpAiConfig.enabled ? 0xFF72E6BD : 0xFFB9C5D0);
 
         InventorySnapshot snapshot = InventoryScanner.latest();
         String kit = snapshot == null ? "Kit scan: join a world" : "Kit scan: " + snapshot.summary();
         graphics.centeredText(this.font, kit, this.width / 2, 54, 0xFFB9C5D0);
-        graphics.centeredText(this.font, "Your movement keys always override AI steering by default. Press F8 for an emergency stop.",
+        graphics.centeredText(this.font, "Movement keys always override AI steering. Press F8 for an emergency stop.",
                 this.width / 2, this.height - 49, 0xFFFFD27A);
         graphics.centeredText(this.font, "Use only in worlds/servers that permit client automation.",
                 this.width / 2, this.height - 38, 0xFFCF9F91);

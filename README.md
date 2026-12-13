@@ -9,19 +9,19 @@ A configurable **Minecraft Java 26.3** practice mod with a rule-based sword/axe 
 Requirements: **Minecraft Java 26.3**, **Java 25+**, **Fabric Loader 0.20.1+**, and **Fabric API 0.169.0+26.3**.
 
 1. Install Fabric Loader and Fabric API for Minecraft 26.3.
-2. Download **[`minecraft-pvp-ai-0.3.0.jar`](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.3.0%2B26.3)** from the v0.3.0+26.3 release.
+2. Download **[`minecraft-pvp-ai-0.3.1.jar`](https://github.com/Waldas1981/idcminecraftaifight/releases/tag/v0.3.1%2B26.3)** from the v0.3.1+26.3 release.
 3. Put that jar, unchanged, in the same profile's `mods` folder as Fabric API.
 4. Launch the profile and press **`[`** to open the dashboard.
 5. Press **Scan kit**, then **Auto recommend** if you want the conservative preset. Start the AI explicitly; recommendations do not silently enable it.
 6. Press **F8** or the dashboard's **EMERGENCY STOP** button to stop the AI. The dashboard hotkey and emergency-stop key can be rebound in Minecraft's Controls menu.
 
-Build from source with a Java 25 JDK using `./gradlew build` (Windows: `gradlew.bat build`). Output: `build/libs/minecraft-pvp-ai-0.3.0.jar`.
+Build from source with a Java 25 JDK using `./gradlew build` (Windows: `gradlew.bat build`). Output: `build/libs/minecraft-pvp-ai-0.3.1.jar`. The 0.3.0 release is superseded; use 0.3.1 for unconditional manual-movement priority.
 
 ## Dashboard, permissions, and taking control
 
 The dashboard has **Start AI**, **Emergency Stop**, **Scan kit**, **Auto recommend**, and a cycling **kit override**. The in-game HUD shows controller state, health, target distance, detected kit, and inventory counts. Movement, combat, and safety settings are saved immediately in `config/minecraft-pvp-ai.properties`.
 
-**You can move while the AI is running.** By default, physically held movement/sprint/jump keys take priority over AI steering. If you press a movement key, the mod passes through your movement keys instead of forcing its own direction; the combat controller may continue aiming and deciding attacks. Turn off **Manual movement wins** only if you deliberately want fully autonomous steering. When the AI is off, paused, or stopped, movement keys are restored from the actual bound key state rather than held false by the mod. Mouse look remains separate; this setting specifically yields movement.
+**You can always move while the AI is running.** Physically held movement, sprint, or jump keys unconditionally take priority over AI steering; this is not configurable or disabled by recommendations. If you press a movement key, the mod passes through your movement inputs instead of forcing its own direction, although the combat controller may continue aiming and deciding attacks. F8 and the dashboard emergency-stop button stop the AI immediately. When the AI is off, paused, or stopped, movement keys are restored from the actual bound key state rather than held false by the mod. Mouse look remains separate.
 
 The mod uses Minecraft's **current key mappings** for its dashboard and vanilla action paths. It does not read `options.txt`, request a controls file, or claim that keybinds control actions implemented by a separate bot framework. No external API or server bot is used.
 

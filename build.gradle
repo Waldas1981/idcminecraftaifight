@@ -1,0 +1,58 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+loom.mods.register('minecraft_pvp_ai') {
+    sourceSet sourceSets.main
+}
+
+loom {
+    runs {
+        client {
+            client()
+            name = 'Minecraft PvP AI Client'
+            runDir 'run'
+            ideConfigGenerated = true
+            source sourceSets.main
+        }
+    }
+}
+
+// Minecraft 26.3 uses the named game classes used by Fabric's 26.3 API sources;
+// there is intentionally no Yarn mappings dependency for this target.
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}

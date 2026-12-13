@@ -1,0 +1,157 @@
+package dev.arena.minecraftpvpai;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Properties;
+
+import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Persistent client configuration. Values are deliberately conservative by default. */
+public final class PvpAiConfig {
+    private static final Logger LOGGER = LoggerFactory.getLogger("minecraft_pvp_ai/config");
+    private static final String FILE_NAME = "minecraft-pvp-ai.properties";
+
+    public enum Difficulty {
+        RELAXED(8.0F),
+        STANDARD(17.0F),
+        QUICK(30.0F);
+
+        private final float maximumTurnDegreesPerTick;
+
+        Difficulty(float maximumTurnDegreesPerTick) {
+            this.maximumTurnDegreesPerTick = maximumTurnDegreesPerTick;
+        }
+
+        public float maximumTurnDegreesPerTick() {
+            return this.maximumTurnDegreesPerTick;
+        }
+    }
+
+    public static boolean enabled = false;
+    public static Difficulty difficulty = Difficulty.STANDARD;
+    public static int reactionDelayMs = 120;
+    public static double preferredDistance = 3.1D;
+    public static boolean circleStrafe = true;
+    public static boolean autoSprint = true;
+    public static boolean jumpAssist = false;
+    public static boolean autoSelectWeapon = true;
+    public static boolean autoHeal = true;
+    public static double healAtHealth = 8.0D;
+    public static boolean autoShield = true;
+    public static boolean allowRemoteAutomation = false;
+    public static boolean debugHud = true;
+    public static boolean decisionLogging = true;
+
+    private PvpAiConfig() {
+    }
+
+    public static void load() {
+        Path path = configPath();
+        if (!Files.exists(path)) {
+            save();
+            return;
+        }
+
+        Properties properties = new Properties();
+        try (Reader reader = Files.newBufferedReader(path)) {
+            properties.load(reader);
+            enabled = readBoolean(properties, "enabled", false);
+            difficulty = readEnum(properties, "difficulty", Difficulty.class, Difficulty.STANDARD);
+            reactionDelayMs = clamp(readInt(properties, "reactionDelayMs", 120), 0, 1000);
+            preferredDistance = clamp(readDouble(properties, "preferredDistance", 3.1D), 2.2D, 5.0D);
+            circleStrafe = readBoolean(properties, "circleStrafe", true);
+            autoSprint = readBoolean(properties, "autoSprint", true);
+            jumpAssist = readBoolean(properties, "jumpAssist", false);
+            autoSelectWeapon = readBoolean(properties, "autoSelectWeapon", true);
+            autoHeal = readBoolean(properties, "autoHeal", true);
+            healAtHealth = clamp(readDouble(properties, "healAtHealth", 8.0D), 2.0D, 18.0D);
+            autoShield = readBoolean(properties, "autoShield", true);
+            allowRemoteAutomation = readBoolean(properties, "allowRemoteAutomation", false);
+            debugHud = readBoolean(properties, "debugHud", true);
+            decisionLogging = readBoolean(properties, "decisionLogging", true);
+            LOGGER.info("Loaded PvP AI settings from {}", path);
+        } catch (IOException | IllegalArgumentException exception) {
+            LOGGER.error("Could not read PvP AI settings from {}; defaults will be used", path, exception);
+            save();
+        }
+    }
+
+    public static void save() {
+        Path path = configPath();
+        Properties properties = new Properties();
+        properties.setProperty("enabled", Boolean.toString(enabled));
+        properties.setProperty("difficulty", difficulty.name());
+        properties.setProperty("reactionDelayMs", Integer.toString(reactionDelayMs));
+        properties.setProperty("preferredDistance", Double.toString(preferredDistance));
+        properties.setProperty("circleStrafe", Boolean.toString(circleStrafe));
+        properties.setProperty("autoSprint", Boolean.toString(autoSprint));
+        properties.setProperty("jumpAssist", Boolean.toString(jumpAssist));
+        properties.setProperty("autoSelectWeapon", Boolean.toString(autoSelectWeapon));
+        properties.setProperty("autoHeal", Boolean.toString(autoHeal));
+        properties.setProperty("healAtHealth", Double.toString(healAtHealth));
+        properties.setProperty("autoShield", Boolean.toString(autoShield));
+        properties.setProperty("allowRemoteAutomation", Boolean.toString(allowRemoteAutomation));
+        properties.setProperty("debugHud", Boolean.toString(debugHud));
+        properties.setProperty("decisionLogging", Boolean.toString(decisionLogging));
+
+        try {
+            Files.createDirectories(path.getParent());
+            try (Writer writer = Files.newBufferedWriter(path)) {
+                properties.store(writer, "Minecraft PvP AI client settings");
+            }
+        } catch (IOException exception) {
+            LOGGER.error("Could not save PvP AI settings to {}", path, exception);
+        }
+    }
+
+    private static Path configPath() {
+        return FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
+    }
+
+    private static boolean readBoolean(Properties properties, String key, boolean fallback) {
+        String value = properties.getProperty(key);
+        if (value == null) return fallback;
+        if (value.equalsIgnoreCase("true")) return true;
+        if (value.equalsIgnoreCase("false")) return false;
+        return fallback;
+    }
+
+    private static int readInt(Properties properties, String key, int fallback) {
+        try {
+            return Integer.parseInt(properties.getProperty(key, Integer.toString(fallback)).trim());
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private static double readDouble(Properties properties, String key, double fallback) {
+        try {
+            double value = Double.parseDouble(properties.getProperty(key, Double.toString(fallback)).trim());
+            return Double.isFinite(value) ? value : fallback;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private static <T extends Enum<T>> T readEnum(Properties properties, String key, Class<T> type, T fallback) {
+        try {
+            return Enum.valueOf(type, properties.getProperty(key, fallback.name()).trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            return fallback;
+        }
+    }
+
+    private static int clamp(int value, int minimum, int maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+
+    private static double clamp(double value, double minimum, double maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+}
